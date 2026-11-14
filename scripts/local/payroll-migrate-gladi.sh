@@ -92,8 +92,8 @@ $K exec -i payroll-postgres -- psql -X -q -U postgres -v ON_ERROR_STOP=1 \
 echo "== bootstrap.sql selesai"
 
 # ---- 3. secret (nilai dummy; kunci = base/secrets/secrets-template.yaml). Job migrate memakai OWNER_*. ----
-# Login migrasi di bootstrap.sql adalah payroll_migrator (otomatis ROLE payroll_owner); template mengisi OWNER_USER
-# dengan `payroll_owner` (NOLOGIN). Gladi memakai payroll_migrator di OWNER_USER, lihat temuan di TASKS/ARCHIVE.
+# Login migrasi di bootstrap.sql adalah payroll_migrator (otomatis ROLE payroll_owner); template juga mengisi OWNER_USER
+# dengan `payroll_migrator` (T028u2; `payroll_owner` NOLOGIN tidak bisa login). OWNER_LOGIN hanya untuk uji override.
 $K create secret generic payroll-db-secret \
   --from-literal=APP_USER=payroll_app --from-literal=APP_PASSWORD="$PW_APP" \
   --from-literal=OWNER_USER="${OWNER_LOGIN:-payroll_migrator}" --from-literal=OWNER_PASSWORD="$PW_MIG" \
