@@ -27,6 +27,11 @@ kubectl exec -n $NS deploy/<deploy> -- env | grep '^ORACLE' | sed 's/=.*/=<set>/
 | `pgbouncer-vps-userlist` | `userlist.txt` (scram auth file) | Namespace `database`; used by `pgbouncer-vps`. |
 | `finance-db-secret` / `iam-db-secret` / `ppc-db-secret` | `APP_USER`, `APP_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD` | `APP_*` = runtime `<svc>_app`; `OWNER_*` = `<svc>_owner` for migrate/seed jobs. Per-service roles (ADR 0001), staging and production. `postgres-secret` was removed with the in-cluster Postgres (2026-11-10). |
 | `goapps-auth-secret` | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | |
+| `payroll-db-secret` | `APP_USER`, `APP_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD`, `ETL_USER`, `ETL_PASSWORD`, `RO_USER`, `RO_PASSWORD` | Roles `payroll_{app,owner,etl,ro}` on `payroll_db`. `APP_*` also goes in `pgbouncer-vps-userlist`. Host/sslmode are in ConfigMap `payroll-cli-config`, not here. |
+| `payroll-pii-secret` | `PAYROLL_PII_KEY`, `PAYROLL_PII_HMAC_KEY` | >= 32 bytes each, must differ (`config.ValidatePIIKeys`). |
+| `payroll-oracle-sync-secret` | `PAYROLL_SYNC_ORACLE_HOST`, `_PORT`, `_SERVICE`, `_USER`, `_PASSWORD` | payroll-sync Job only. |
+| `payroll-smtp-secret` | `PAYROLL_SMTP_PASSWORD` | Mounted as a file by payroll-mailer. |
+| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_BANK_BRANCH`, `_ESCROW_ACCOUNT`, `_LETTERHEAD`, `_SIGNER1_NAME/_TITLE`, `_SIGNER2_NAME/_TITLE`, `_TRANSFER_FEE`, `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | Layout text for payroll-report (envFrom). |
 | `goapps-internal-token` | `INTERNAL_SERVICE_TOKEN` | Service-to-service token. |
 | `ppc-internal-token` | `PPC_INTERNAL_TOKEN` | Value **must equal** `INTERNAL_SERVICE_TOKEN` in the same namespace. |
 | `goapps-chat-secret` | `CHAT_MASTER_KEY` | IAM chat encryption. |

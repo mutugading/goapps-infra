@@ -27,6 +27,23 @@ done
 ```
 (use the real per-role passwords for each service, not one shared value.)
 
+Payroll (T028s) has four roles and more secrets than the loop above; use the full commands in
+`base/secrets/secrets-template.yaml` (blocks `payroll-db-secret`, `payroll-pii-secret`,
+`payroll-oracle-sync-secret`, `payroll-smtp-secret`, `payroll-report-config`):
+
+```bash
+kubectl create secret generic payroll-db-secret -n $NS \
+  --from-literal=APP_USER=payroll_app     --from-literal=APP_PASSWORD='<from password manager>' \
+  --from-literal=OWNER_USER=payroll_owner --from-literal=OWNER_PASSWORD='<from password manager>' \
+  --from-literal=ETL_USER=payroll_etl     --from-literal=ETL_PASSWORD='<from password manager>' \
+  --from-literal=RO_USER=payroll_ro       --from-literal=RO_PASSWORD='<from password manager>'
+# PII keys: >= 32 bytes each and DIFFERENT (config.ValidatePIIKeys); two independent values.
+kubectl create secret generic payroll-pii-secret -n $NS \
+  --from-literal=PAYROLL_PII_KEY="$(openssl rand -hex 32)" \
+  --from-literal=PAYROLL_PII_HMAC_KEY="$(openssl rand -hex 32)"
+```
+`payroll_app`'s password in `payroll-db-secret/APP_PASSWORD` and in the pgbouncer userlist below must be the same value.
+
 PgBouncer userlist, namespace `database`, only the `*_app` users (iam, finance, ppc, payroll) plus `monitor`
 (passwords as plaintext or SCRAM verifier; plaintext works with scram-sha-256):
 
