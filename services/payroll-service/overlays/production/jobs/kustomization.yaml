@@ -9,6 +9,7 @@ resources:
 - ../../../base/jobs
 patches:
 - path: patches/payroll-migrate.yaml
+- path: patches/cli-app-env.yaml
 generatorOptions:
   disableNameSuffixHash: true
 configMapGenerator:
