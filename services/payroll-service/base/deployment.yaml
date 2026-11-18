@@ -91,6 +91,14 @@ spec:
                 secretKeyRef:
                   name: payroll-pii-secret
                   key: PAYROLL_PII_HMAC_KEY
+            # Auth Redis (shared with IAM: token blacklist + permission cache, DB 1; D-73 (3), T033c2).
+            # Same in-cluster Redis as finance (no password); optional, unreachable => permissions from JWT only.
+            - name: AUTH_REDIS_HOST
+              value: "redis.database.svc.cluster.local"
+            - name: AUTH_REDIS_PORT
+              value: "6379"
+            - name: AUTH_REDIS_DB
+              value: "1"
             - name: CORS_ALLOWED_ORIGINS
               value: "https://app.goapps.local"
             - name: LOG_LEVEL
