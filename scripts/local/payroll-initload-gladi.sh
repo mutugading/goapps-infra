@@ -50,9 +50,9 @@ T0=$(date +%s)
 lap() { echo "$1 $(( $(date +%s) - T0 ))s" >> "$OUT/durasi.txt"; }
 
 rnd() { openssl rand -hex 24; }
-PW_SUPER=$(rnd); PW_APP=$(rnd); PW_ETL=$(rnd); PW_RO=$(rnd); PW_MIG=$(rnd)
+PW_SUPER=$(rnd); PW_APP=$(rnd); PW_ETL=$(rnd); PW_RECON=$(rnd); PW_MIG=$(rnd)
 psql_su() { $K exec -i payroll-postgres -- psql -X -q -U postgres -d payroll_db -v ON_ERROR_STOP=1 "$@"; }
-psql_ro() { $K exec -i payroll-postgres -- env PGPASSWORD="$PW_RO" psql -X -h payroll-postgres -U payroll_ro -d payroll_db -v ON_ERROR_STOP=1 "$@"; }
+psql_ro() { $K exec -i payroll-postgres -- env PGPASSWORD="$PW_RECON" psql -X -h payroll-postgres -U payroll_recon -d payroll_db -v ON_ERROR_STOP=1 "$@"; }
 yq_w() { docker run --rm -i -v "$W:/w" "$YQ_IMAGE" "$@"; }
 
 # ---- 1. image ----
@@ -96,7 +96,7 @@ spec:
 EOF
 $K wait --for=condition=ready pod/payroll-postgres --timeout=180s >/dev/null
 $K exec -i payroll-postgres -- psql -X -q -U postgres -v ON_ERROR_STOP=1 \
-  -v pw_app="$PW_APP" -v pw_etl="$PW_ETL" -v pw_ro="$PW_RO" -v pw_mig="$PW_MIG" \
+  -v pw_app="$PW_APP" -v pw_etl="$PW_ETL" -v pw_recon="$PW_RECON" -v pw_mig="$PW_MIG" \
   -f - < "$BACKEND/services/payroll/deploy/bootstrap.sql" >/dev/null
 echo "== bootstrap.sql selesai"
 
@@ -105,7 +105,7 @@ $K create secret generic payroll-db-secret \
   --from-literal=APP_USER=payroll_app --from-literal=APP_PASSWORD="$PW_APP" \
   --from-literal=OWNER_USER=payroll_migrator --from-literal=OWNER_PASSWORD="$PW_MIG" \
   --from-literal=ETL_USER=payroll_etl --from-literal=ETL_PASSWORD="$PW_ETL" \
-  --from-literal=RO_USER=payroll_ro --from-literal=RO_PASSWORD="$PW_RO" >/dev/null
+  --from-literal=RO_USER=payroll_recon --from-literal=RO_PASSWORD="$PW_RECON" >/dev/null
 $K create secret generic payroll-pii-secret --from-literal=PAYROLL_PII_KEY="$(rnd)" --from-literal=PAYROLL_PII_HMAC_KEY="$(rnd)" >/dev/null
 $K create secret generic payroll-oracle-sync-secret --from-literal=PAYROLL_SYNC_ORACLE_HOST=none \
   --from-literal=PAYROLL_SYNC_ORACLE_PORT=1521 --from-literal=PAYROLL_SYNC_ORACLE_SERVICE=none \
@@ -258,7 +258,7 @@ YYMM_TO=$(awk -F'|' 'NR>1{print $1}' "$DUMP/MGT_PAYROLL_MAIN.psv" | sort -n | ta
 cat > "$W/validate.sh" <<EOF
 set -u
 until [ -f /out/dump/DONE.LST ]; do sleep 5; done
-/app/payroll-recon validate -company $CID -yymm-from $YYMM_FROM -yymm-to $YYMM_TO -dump /out/dump -out /out/validate.json -dsn "\$PAYROLL_RO_DSN"
+/app/payroll-recon validate -company $CID -yymm-from $YYMM_FROM -yymm-to $YYMM_TO -dump /out/dump -out /out/validate.json -dsn "\$PAYROLL_RECON_DSN"
 rc=\$?
 echo "VALIDATE-JSON-BEGIN"; cat /out/validate.json; echo; echo "VALIDATE-JSON-END"
 echo "VALIDATE-RC=\$rc"

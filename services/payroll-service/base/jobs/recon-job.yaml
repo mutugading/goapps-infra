@@ -1,5 +1,5 @@
 # payroll-recon Job (D-62 (3)): operator CLI run by IT, least privilege: this Job carries ONLY the secrets that
-# cmd/recon reads (payroll_ro DSN only). Template, not synced by ArgoCD: render per environment, then set the image tag and
+# cmd/recon reads (payroll_recon DSN only; payroll_recon is a LOGIN member of NOLOGIN payroll_ro, D-77 (3b)). Template, not synced by ArgoCD: render per environment, then set the image tag and
 # the arguments (subcommand + flags are in the CLI usage text), e.g.
 #   kustomize build services/payroll-service/overlays/<env>/jobs | sed "s|IMAGE_TAG|<tag>|" \
 #     | yq 'select(.metadata.name == "payroll-recon") | .spec.template.spec.containers[0].args = ["diff","-yymm","202701","-target","run:1"]' | kubectl apply -f -
@@ -49,7 +49,7 @@ spec:
               valueFrom: {secretKeyRef: {name: payroll-db-secret, key: RO_USER}}
             - name: RO_PASSWORD
               valueFrom: {secretKeyRef: {name: payroll-db-secret, key: RO_PASSWORD}}
-            - name: PAYROLL_RO_DSN
+            - name: PAYROLL_RECON_DSN
               value: "host=$(PAYROLL_PG_HOST) port=5432 dbname=payroll_db user=$(RO_USER) password=$(RO_PASSWORD) sslmode=$(PAYROLL_PG_SSLMODE)"
           securityContext:
             allowPrivilegeEscalation: false

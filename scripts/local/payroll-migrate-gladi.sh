@@ -4,7 +4,7 @@
 # Alur: build image payroll dari backend (atau pakai IMAGE yang ada) -> muat ke node kind -> namespace
 # `payroll-gladi` -> Postgres 18.6 in-cluster + bootstrap.sql -> secret dummy (bentuk template T028s) -> render
 # overlays/staging/jobs dengan namespace/host/sslmode/pullPolicy ditimpa kustomization LOKAL (berkas overlay asli
-# tidak disentuh) -> Job dijalankan 2x (idempoten) -> check_ready.sql sebagai payroll_ro -> dump ACL -> hapus namespace.
+# tidak disentuh) -> Job dijalankan 2x (idempoten) -> check_ready.sql sebagai payroll_recon -> dump ACL -> hapus namespace.
 #
 # Pakai:  scripts/local/payroll-migrate-gladi.sh            (build image dari $BACKEND, lalu gladi)
 #         SKIP_BUILD=1 scripts/local/payroll-migrate-gladi.sh   (pakai image payroll-service:gladi yang sudah ada)
@@ -38,7 +38,7 @@ cleanup() {
 trap cleanup EXIT
 
 rnd() { openssl rand -hex 12; }
-PW_SUPER=$(rnd); PW_APP=$(rnd); PW_ETL=$(rnd); PW_RO=$(rnd); PW_MIG=$(rnd)
+PW_SUPER=$(rnd); PW_APP=$(rnd); PW_ETL=$(rnd); PW_RECON=$(rnd); PW_MIG=$(rnd)
 
 # ---- 1. image ----
 if [ "${SKIP_BUILD:-0}" != "1" ]; then
@@ -87,7 +87,7 @@ echo "== $($K exec payroll-postgres -- psql -U postgres -XAtc 'select version()'
 
 # bootstrap.sql: sekali, sebagai superuser (cluster-level, bukan bagian Job)
 $K exec -i payroll-postgres -- psql -X -q -U postgres -v ON_ERROR_STOP=1 \
-  -v pw_app="$PW_APP" -v pw_etl="$PW_ETL" -v pw_ro="$PW_RO" -v pw_mig="$PW_MIG" \
+  -v pw_app="$PW_APP" -v pw_etl="$PW_ETL" -v pw_recon="$PW_RECON" -v pw_mig="$PW_MIG" \
   -f - < "$BACKEND/services/payroll/deploy/bootstrap.sql" >/dev/null
 echo "== bootstrap.sql selesai"
 
@@ -98,7 +98,7 @@ $K create secret generic payroll-db-secret \
   --from-literal=APP_USER=payroll_app --from-literal=APP_PASSWORD="$PW_APP" \
   --from-literal=OWNER_USER="${OWNER_LOGIN:-payroll_migrator}" --from-literal=OWNER_PASSWORD="$PW_MIG" \
   --from-literal=ETL_USER=payroll_etl --from-literal=ETL_PASSWORD="$PW_ETL" \
-  --from-literal=RO_USER=payroll_ro --from-literal=RO_PASSWORD="$PW_RO" >/dev/null
+  --from-literal=RO_USER=payroll_recon --from-literal=RO_PASSWORD="$PW_RECON" >/dev/null
 
 # ---- 4. render overlay staging + patch lokal (di luar repo) ----
 W=$(mktemp -d)
@@ -182,8 +182,8 @@ run_job 1
 run_job 2
 if diff -q "$OUT/acl-run1.txt" "$OUT/acl-run2.txt" >/dev/null; then echo "== ACL run1 == run2 (idempoten): $(wc -l < "$OUT/acl-run1.txt") baris"; else echo "== ACL run1 != run2"; diff "$OUT/acl-run1.txt" "$OUT/acl-run2.txt" | head -20; exit 1; fi
 
-# ---- 6. check_ready.sql sebagai payroll_ro (dijalankan dari pod postgres, host Service) ----
-$K exec -i payroll-postgres -- env PGPASSWORD="$PW_RO" psql -X -h payroll-postgres -U payroll_ro -d payroll_db \
+# ---- 6. check_ready.sql sebagai payroll_recon (dijalankan dari pod postgres, host Service) ----
+$K exec -i payroll-postgres -- env PGPASSWORD="$PW_RECON" psql -X -h payroll-postgres -U payroll_recon -d payroll_db \
   -v ON_ERROR_STOP=1 -v expect_version="$EXPECT_VERSION" -f - < "$OUT/check_ready.sql" > "$OUT/check_ready.txt"
 OKN=$(grep -c '^OK' "$OUT/check_ready.txt" || true); FAILN=$(grep -c '^FAIL' "$OUT/check_ready.txt" || true)
 echo "== check_ready: OK=$OKN FAIL=$FAILN"

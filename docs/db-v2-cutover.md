@@ -36,7 +36,7 @@ kubectl create secret generic payroll-db-secret -n $NS \
   --from-literal=APP_USER=payroll_app     --from-literal=APP_PASSWORD='<from password manager>' \
   --from-literal=OWNER_USER=payroll_migrator --from-literal=OWNER_PASSWORD='<password of payroll_migrator>' \
   --from-literal=ETL_USER=payroll_etl     --from-literal=ETL_PASSWORD='<from password manager>' \
-  --from-literal=RO_USER=payroll_ro       --from-literal=RO_PASSWORD='<from password manager>'
+  --from-literal=RO_USER=payroll_recon    --from-literal=RO_PASSWORD='<from password manager>'
 # PII keys: >= 32 bytes each and DIFFERENT (config.ValidatePIIKeys); two independent values.
 kubectl create secret generic payroll-pii-secret -n $NS \
   --from-literal=PAYROLL_PII_KEY="$(openssl rand -hex 32)" \
