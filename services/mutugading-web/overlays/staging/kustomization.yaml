@@ -16,6 +16,32 @@ patches:
       value:
         name: SITE_NOINDEX
         value: "1"
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_PROVIDER
+        value: live
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_API_BASE_URL
+        value: https://staging-apps.mutugading.com:15039/api/v1
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: mutugading-web-cms
+            key: CMS_API_KEY
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_WEBHOOK_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: mutugading-web-cms
+            key: CMS_WEBHOOK_SECRET
 - target:
     kind: Ingress
     name: mutugading-web
