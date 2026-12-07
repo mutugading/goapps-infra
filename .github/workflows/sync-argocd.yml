@@ -26,6 +26,12 @@ on:
 permissions:
   contents: read
 
+# Only the latest sync per target matters; older queued/running ones are cancelled
+# so rapid merges don't pile up on the single self-hosted runner per VPS.
+concurrency:
+  group: sync-argocd-${{ github.event.inputs.environment || 'staging' }}
+  cancel-in-progress: true
+
 jobs:
   sync-staging:
     name: Sync Staging
@@ -74,14 +80,8 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app wait infra-apps --server localhost:8080 --plaintext --timeout 300 || true
-            argocd app wait finance-service-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait finance-cost-orchestrator-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait finance-cost-worker-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait frontend-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait mutugading-web-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait iam-service-staging --server localhost:8080 --plaintext --timeout 600 || true
-            argocd app wait ppc-service-staging --server localhost:8080 --plaintext --timeout 600 || true
+            # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
+            argocd app wait infra-apps finance-service-staging finance-cost-orchestrator-staging finance-cost-worker-staging frontend-staging mutugading-web-staging iam-service-staging ppc-service-staging --server localhost:8080 --plaintext --timeout 600 || true
           "
           echo "Applications healthy"
 
@@ -129,11 +129,8 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app wait infra-apps --server localhost:8080 --plaintext --timeout 300
-            argocd app wait finance-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait iam-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait ppc-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait frontend-production --server localhost:8080 --plaintext --timeout 600
+            # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
+            argocd app wait infra-apps finance-service-production iam-service-production ppc-service-production frontend-production --server localhost:8080 --plaintext --timeout 600
           "
           echo "Applications healthy"
 
@@ -179,10 +176,7 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app wait infra-apps --server localhost:8080 --plaintext --timeout 300
-            argocd app wait finance-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait iam-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait ppc-service-production --server localhost:8080 --plaintext --timeout 600
-            argocd app wait frontend-production --server localhost:8080 --plaintext --timeout 600
+            # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
+            argocd app wait infra-apps finance-service-production iam-service-production ppc-service-production frontend-production --server localhost:8080 --plaintext --timeout 600
           "
           echo "Applications healthy"
