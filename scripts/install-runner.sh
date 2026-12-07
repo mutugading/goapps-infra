@@ -4,7 +4,9 @@
 # Usage: ./install-runner.sh <staging|production> [instance-number]
 set -e
 
-RUNNER_VERSION="${RUNNER_VERSION:-2.321.0}"
+# GitHub refuses registration from old runners, so default to the latest release.
+RUNNER_VERSION="${RUNNER_VERSION:-$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v([^"]+)".*/\1/')}"
+[ -n "$RUNNER_VERSION" ] || { echo "❌ Could not resolve latest runner version; set RUNNER_VERSION=x.y.z" >&2; exit 1; }
 ORG_URL="https://github.com/mutugading"
 
 # Determine environment from first argument or hostname
