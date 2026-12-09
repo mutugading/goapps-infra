@@ -19,4 +19,4 @@ spec:
             - name: MINIO_BROWSER_REDIRECT_URL
               value: "https://staging-goapps.mutugading.com:30090/"
             - name: MINIO_API_CORS_ALLOW_ORIGIN
-              value: "https://staging-goapps.mutugading.com:24169"
+              value: "https://staging-goapps.mutugading.com:24169,https://staging-goapps.mutugading.com"
