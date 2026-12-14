@@ -3,10 +3,13 @@
 # the whole lifecycle (load demand -> ... -> VALUATED) can be exercised in
 # staging WITHOUT any Oracle write: the fake writer is in-memory, and the
 # production guard refuses "fake" in goapps-production. Approve stays OFF.
-# ERP_WRITER_MODE: disabled | fake | oracle. staging = "fake".
-#   staging uses "fake" until M-ERP-1..3 are deployed on the ERP side;
-#   production stays "disabled". The Oracle writer secret (oracle-if-credentials,
-#   GOAPPS_IF user) is NOT referenced here — it is added in P8-T4.
+# ERP_WRITER_MODE: disabled | fake | oracle. staging = "oracle" (2026-12-14):
+#   real writer against the GAP_* pack (G-1a/G-1c, 17/17 VALID on staging).
+#   Credentials reuse secret oracle-credentials (ORACLE_HOST/PORT/SERVICE +
+#   ORACLE_MGTDAT_USER/PASSWORD; account MGTDAT: the GAP_ guard
+#   triggers only accept MGTDAT). Refs are optional: without the secret the
+#   fail-closed factory runs "disabled" instead of CreateContainerConfigError.
+#   production stays "disabled".
 # Enabling any flag is a reviewed infra PR per environment (design §11.3, AC-14).
 apiVersion: apps/v1
 kind: Deployment
@@ -19,7 +22,37 @@ spec:
         - name: finance-worker
           env:
             - name: ERP_WRITER_MODE
-              value: "fake"
+              value: "oracle"
+            - name: ORACLE_IF_HOST
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-credentials
+                  key: ORACLE_HOST
+                  optional: true
+            - name: ORACLE_IF_PORT
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-credentials
+                  key: ORACLE_PORT
+                  optional: true
+            - name: ORACLE_IF_SERVICE
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-credentials
+                  key: ORACLE_SERVICE
+                  optional: true
+            - name: ORACLE_IF_USER
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-credentials
+                  key: ORACLE_MGTDAT_USER
+                  optional: true
+            - name: ORACLE_IF_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: oracle-credentials
+                  key: ORACLE_MGTDAT_PASSWORD
+                  optional: true
             # Read ADJ demand straight from OT_ADJ_HEAD/ITEM with the existing
             # read-only Oracle user (SELECT only), until the DBA creates view
             # V_GOAPPS_ADJ_DEMAND (M-ERP-1b). Refused in goapps-production.
