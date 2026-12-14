@@ -1,5 +1,5 @@
 # payroll-mailer Job (D-62 (3)): operator CLI run by IT, least privilege: this Job carries ONLY the secrets that
-# cmd/mailer reads (payroll_app DSN, SMTP settings and password file). Template, not synced by ArgoCD: render per environment, then set the image tag and
+# cmd/mailer reads (payroll_app DSN, PII keys, SMTP settings and password file). Template, not synced by ArgoCD: render per environment, then set the image tag and
 # the arguments (subcommand + flags are in the CLI usage text), e.g.
 #   kustomize build services/payroll-service/overlays/<env>/jobs | sed "s|IMAGE_TAG|<tag>|" \
 #     | yq 'select(.metadata.name == "payroll-mailer") | .spec.template.spec.containers[0].args = ["send","-batch","1","-yymm","202701","-division","SOLO","-wait"]' | kubectl apply -f -
@@ -50,6 +50,11 @@ spec:
               valueFrom: {secretKeyRef: {name: payroll-db-secret, key: APP_PASSWORD}}
             - name: PAYROLL_APP_DSN
               value: "host=$(PAYROLL_PG_HOST) port=5432 dbname=payroll_db user=$(APP_USER) password=$(APP_PASSWORD) sslmode=$(PAYROLL_PG_SSLMODE)"
+            # PII encryption/HMAC keys (D-17), same secretKeyRef as deployment.yaml; the mailer decrypts employee email/PII.
+            - name: PAYROLL_PII_KEY
+              valueFrom: {secretKeyRef: {name: payroll-pii-secret, key: PAYROLL_PII_KEY}}
+            - name: PAYROLL_PII_HMAC_KEY
+              valueFrom: {secretKeyRef: {name: payroll-pii-secret, key: PAYROLL_PII_HMAC_KEY}}
             # SMTP (D-62 (5)(8)): implicit TLS on 465; only the password is secret, read from a file mount.
             - name: PAYROLL_SMTP_HOST
               value: "mail.mutugading.com"
