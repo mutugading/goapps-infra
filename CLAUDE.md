@@ -437,6 +437,7 @@ goapps-infra/
 │   ├── secrets-env-inventory.md       # Secret keys -> env vars per workload (names only)
 │   └── runbooks/
 │       ├── ppc-service-deployment.md      # New-service deployment, end to end
+│       ├── payroll-service-deployment.md  # Payroll: secrets, DB users, bootstrap->migrate->IAM, CLI Jobs, rollback
 │       ├── postgres-vps-monitoring.md     # VPS PostgreSQL monitoring/alerts, new-service-DB checklist
 │       ├── database-port-forward.md       # (legacy) tunnel to the old in-cluster DB
 │       └── monitoring-alerting-activation-2026-07.md
@@ -1013,6 +1014,11 @@ kubectl create secret generic minio-secret -n minio \
 | `ppc-internal-token` | `goapps-staging`, `goapps-production` | PPC_INTERNAL_TOKEN |
 | `oracle-credentials` | `goapps-staging`, `goapps-production` | ORACLE_HOST, ORACLE_PORT, ORACLE_SERVICE, ORACLE_USER, ORACLE_PASSWORD, ORACLE_MGTHRIS_USER/PASSWORD, ORACLE_MGTAPPS_USER/PASSWORD, ORACLE_MGTDAT_USER/PASSWORD (production-verified; HRIS = MGTHRIS) |
 | `finance-db-secret`, `iam-db-secret`, `ppc-db-secret` | `goapps-staging`, `goapps-production` | APP_USER, APP_PASSWORD (runtime role `<svc>_app`, via `pgbouncer-vps`), OWNER_USER, OWNER_PASSWORD (`<svc>_owner`, migrate/seed jobs, direct to the VPS) |
+| `payroll-db-secret` | `goapps-staging`, `goapps-production` | APP_USER/APP_PASSWORD (`payroll_app`, API via `pgbouncer-vps`; report/mailer Jobs direct), OWNER_USER/OWNER_PASSWORD (`payroll_migrator`, migrate Job), ETL_USER/ETL_PASSWORD (`payroll_etl`, sync Job), RO_USER/RO_PASSWORD (`payroll_recon`, recon Job) |
+| `payroll-pii-secret` | `goapps-staging`, `goapps-production` | PAYROLL_PII_KEY, PAYROLL_PII_HMAC_KEY (>= 32 bytes each, different; escrow, never rotate after data load) |
+| `payroll-oracle-sync-secret` | `goapps-staging`, `goapps-production` | PAYROLL_SYNC_ORACLE_HOST, _PORT, _SERVICE, _USER, _PASSWORD (payroll-sync Job only) |
+| `payroll-smtp-secret` | `goapps-staging`, `goapps-production` | PAYROLL_SMTP_PASSWORD (file mount, payroll-mailer Job) |
+| `payroll-report-config` | `goapps-staging`, `goapps-production` | PAYROLL_REPORT_COMPANY_NAME, _BANK_BRANCH, _ESCROW_ACCOUNT, _LETTERHEAD, _SIGNER1/2_NAME/_TITLE, _TRANSFER_FEE, PAYROLL_SLIP_PERHATIAN, PAYROLL_SLIP_CONTACT_IT (payroll-report Job, envFrom) |
 | `pgbouncer-vps-userlist` | `database` | userlist with scram verifiers for the `<svc>_app` roles (PgBouncer auth) |
 | `goapps-chat-secret` | `goapps-staging`, `goapps-production` | CHAT_MASTER_KEY |
 | `rabbitmq-secret` | `database`, `goapps-staging`, `goapps-production` | RABBITMQ_USER, RABBITMQ_PASSWORD |
@@ -1020,6 +1026,8 @@ kubectl create secret generic minio-secret -n minio \
 | `git-creds` | `argocd` | Used by ArgoCD Image Updater for git write-back |
 
 `ppc-internal-token`'s single key `PPC_INTERNAL_TOKEN` is consumed twice by both `ppc-service` `deployment.yaml` and `seed-job.yaml` — as `PPC_INTERNAL_TOKEN` and as `PPC_JWT_SERVICE_SECRET`. Its **value must equal** the `INTERNAL_SERVICE_TOKEN` in `goapps-internal-token` in the same namespace, because finance/IAM validate the incoming token against their own. Different value per environment. See `docs/runbooks/ppc-service-deployment.md`.
+
+Payroll (own DB `payroll_db`, schemas `payroll`/`payroll_stg`, roles from `bootstrap.sql`, not `new-service-db.sh`): Jobs live in `services/payroll-service/{base,overlays/<env>}/jobs/{migrate,templates,networkpolicy}` and connect direct to the VPS. Full procedure, user map and PII key escrow: `docs/runbooks/payroll-service-deployment.md`.
 
 **Full env var → secret key mapping per workload** (e.g. `ORACLE_HRIS_USER` ← `oracle-credentials/ORACLE_MGTHRIS_USER`): `docs/secrets-env-inventory.md`. Check it before adding an env var or secret -- reuse an existing key instead of guessing a name, and update it in the same PR.
 
