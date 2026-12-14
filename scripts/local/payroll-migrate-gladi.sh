@@ -3,7 +3,7 @@
 #
 # Alur: build image payroll dari backend (atau pakai IMAGE yang ada) -> muat ke node kind -> namespace
 # `payroll-gladi` -> Postgres 18.6 in-cluster + bootstrap.sql -> secret dummy (bentuk template T028s) -> render
-# overlays/staging/jobs dengan namespace/host/sslmode/pullPolicy ditimpa kustomization LOKAL (berkas overlay asli
+# overlays/staging/jobs/migrate dengan namespace/host/sslmode/pullPolicy ditimpa kustomization LOKAL (berkas overlay asli
 # tidak disentuh) -> Job dijalankan 2x (idempoten) -> check_ready.sql sebagai payroll_recon -> dump ACL -> hapus namespace.
 #
 # Pakai:  scripts/local/payroll-migrate-gladi.sh            (build image dari $BACKEND, lalu gladi)
@@ -108,7 +108,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: $NS
 resources:
-- $(realpath --relative-to="$W" "$ROOT/services/payroll-service/overlays/staging/jobs")
+- $(realpath --relative-to="$W" "$ROOT/services/payroll-service/overlays/staging/jobs/migrate")
 patches:
 - path: local.yaml
 EOF
@@ -158,7 +158,7 @@ run_job() { # <n>
   local n=$1 pod
   $K delete job payroll-migrate --ignore-not-found --wait=true >/dev/null
   $K apply -f "$OUT/migrate-job-rendered.yaml" >/dev/null
-  # configmap/networkpolicy ikut dari render penuh (Job lain tidak di-apply)
+  # ConfigMap payroll-cli-config ikut di jobs/migrate; networkpolicy dan templates tidak di-apply
   echo "== Job payroll-migrate, run $n"
   if ! $K wait --for=condition=complete job/payroll-migrate --timeout=240s >/dev/null 2>&1; then
     echo "Job run $n GAGAL / timeout"; $K get pods -l job-name=payroll-migrate || true

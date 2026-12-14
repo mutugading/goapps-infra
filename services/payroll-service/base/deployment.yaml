@@ -1,5 +1,5 @@
 # Payroll Service Deployment (D-62 (8)). Only the API runs here; sync/report/mailer/recon are operator CLIs
-# shipped in the same image and run through base/jobs/cli-job.yaml (D-62 (3)).
+# shipped in the same image and run through base/jobs/templates/*-job.yaml (D-62 (3)).
 # The database is the dedicated `payroll` DB with the `payroll_app` role (RLS applies, NF1/NF8). The host and
 # sslmode come from the overlay patch (patches/env-database.yaml). Only secret REFERENCES live in this repo.
 apiVersion: apps/v1

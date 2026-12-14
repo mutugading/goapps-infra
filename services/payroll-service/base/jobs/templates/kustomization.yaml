@@ -1,9 +1,8 @@
+# Per-CLI Job templates (operator CLI, NOT applied as a set): render, set the image tag and args, then apply one Job.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - migrate-job.yaml
   - sync-job.yaml
   - report-job.yaml
   - mailer-job.yaml
   - recon-job.yaml
-  - networkpolicy.yaml

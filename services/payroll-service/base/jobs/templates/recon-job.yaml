@@ -1,7 +1,7 @@
 # payroll-recon Job (D-62 (3)): operator CLI run by IT, least privilege: this Job carries ONLY the secrets that
 # cmd/recon reads (payroll_recon DSN only; payroll_recon is a LOGIN member of NOLOGIN payroll_ro, D-77 (3b)). Template, not synced by ArgoCD: render per environment, then set the image tag and
 # the arguments (subcommand + flags are in the CLI usage text), e.g.
-#   kustomize build services/payroll-service/overlays/<env>/jobs | sed "s|IMAGE_TAG|<tag>|" \
+#   kustomize build services/payroll-service/overlays/<env>/jobs/templates | sed "s|IMAGE_TAG|<tag>|" \
 #     | yq 'select(.metadata.name == "payroll-recon") | .spec.template.spec.containers[0].args = ["diff","-yymm","202701","-target","run:1"]' | kubectl apply -f -
 # Generated files (salary data!) go to /out (emptyDir): `kubectl cp` them out before the pod is deleted.
 # Root filesystem is read-only: `recon extract-golden` (and any other file output) MUST use `-out /out/...`.

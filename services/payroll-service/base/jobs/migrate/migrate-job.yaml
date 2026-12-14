@@ -12,7 +12,7 @@
 # previous grants (the script is all-or-nothing): fix, then re-run the Job (migrate up is a no-op).
 #
 # MANUAL USAGE (render per environment, then substitute the image tag):
-#   kustomize build services/payroll-service/overlays/<env>/jobs | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -f -
+#   kustomize build services/payroll-service/overlays/<env>/jobs/migrate | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -f -
 #   kubectl logs -f job/payroll-migrate -n <namespace>
 apiVersion: batch/v1
 kind: Job

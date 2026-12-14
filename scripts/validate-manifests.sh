@@ -28,8 +28,12 @@ ALL_TARGETS=(
   "services/ppc-service/overlays/production"
   "services/payroll-service/overlays/staging"
   "services/payroll-service/overlays/production"
-  "services/payroll-service/overlays/staging/jobs"
-  "services/payroll-service/overlays/production/jobs"
+  "services/payroll-service/overlays/staging/jobs/migrate"
+  "services/payroll-service/overlays/staging/jobs/templates"
+  "services/payroll-service/overlays/staging/jobs/networkpolicy"
+  "services/payroll-service/overlays/production/jobs/migrate"
+  "services/payroll-service/overlays/production/jobs/templates"
+  "services/payroll-service/overlays/production/jobs/networkpolicy"
 )
 
 RED='\033[0;31m'

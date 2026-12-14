@@ -1,0 +1,7 @@
+# deny-ingress for the one-off Jobs (migrate + CLI), applied separately from migrate/ (which is ConfigMap + 1 Job):
+#   kustomize build services/payroll-service/overlays/production/jobs/networkpolicy | kubectl apply -f -
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: goapps-production
+resources:
+- ../../../../base/jobs/networkpolicy

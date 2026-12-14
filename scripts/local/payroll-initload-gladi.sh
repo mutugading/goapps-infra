@@ -111,13 +111,14 @@ $K create secret generic payroll-oracle-sync-secret --from-literal=PAYROLL_SYNC_
   --from-literal=PAYROLL_SYNC_ORACLE_PORT=1521 --from-literal=PAYROLL_SYNC_ORACLE_SERVICE=none \
   --from-literal=PAYROLL_SYNC_ORACLE_USER=none --from-literal=PAYROLL_SYNC_ORACLE_PASSWORD=none >/dev/null
 
-# ---- 4. render overlay staging/jobs + patch lokal (di luar repo) ----
+# ---- 4. render overlay staging/jobs/{migrate,templates} + patch lokal (di luar repo) ----
 cat > "$W/kustomization.yaml" <<EOF
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: $NS
 resources:
-- $(realpath --relative-to="$W" "$ROOT/services/payroll-service/overlays/staging/jobs")
+- $(realpath --relative-to="$W" "$ROOT/services/payroll-service/overlays/staging/jobs/migrate")
+- $(realpath --relative-to="$W" "$ROOT/services/payroll-service/overlays/staging/jobs/templates")
 patches:
 - path: local.yaml
 - target: {kind: Job}
