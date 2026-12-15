@@ -13,7 +13,9 @@ kube-prometheus-stack.
 - **VPS (outside git):** Ubuntu packages `prometheus-node-exporter` (1.7.0, `:9100`) and
   `prometheus-postgres-exporter` (0.15.0, `:9187`), bound to the LAN IP. ufw allows 9100/9187 only from the
   K3s node of the same env. The exporter logs in as role `monitor` (`pg_monitor`) over 127.0.0.1.
-  Custom queries `pg_vps_*` live in `/etc/prometheus/postgres-exporter-queries.yaml`; the built-in collectors
+  Custom queries `pg_vps_*` live in `/etc/prometheus/postgres-exporter-queries.yaml` (source of truth:
+  [`postgres-vps/postgres-exporter-queries.yaml`](postgres-vps/postgres-exporter-queries.yaml); install with
+  `sudo install -o root -g prometheus -m 0640 <file> /etc/prometheus/` + restart the exporter); the built-in collectors
   `stat_bgwriter` and `stat_statements` are disabled because exporter 0.15 queries columns that PostgreSQL 17+ renamed.
   `pg-backup` / `pg-restore-test` write `goapps_pg_backup_*` / `goapps_pg_restore_test_*` to the node_exporter
   textfile collector (`/var/lib/node_exporter/textfile_collector`).
@@ -55,6 +57,7 @@ Expected: `vps-node <instance> up` and `vps-postgres <instance> up`.
 | Backup panels empty | `node_textfile_scrape_error` must be 0; the `.prom` files must be mode 0644 |
 | Alert **VPS PostgreSQL non-public schema** | a schema other than `public` exists in a `<svc>_db` (ADR 0001). On the VPS: `sudo -u postgres psql -d <db> -c '\dn+'`, find the creator (migration? manual?), move objects to `public` or drop the schema. Allow-list (in the alert expr, no instance matcher, so prod and staging): `finance_db.cmp`. Metric `pg_vps_nonpublic_schema_objects` comes from the custom query of the same name (per DB, `master: false`) |
 | Per-table panels empty | needs `--auto-discover-databases --include-databases=…`, pg_hba `host <dbs> monitor 127.0.0.1/32` and `monitor` CONNECTION LIMIT ≥ 2 + number of DBs |
+| `/metrics` HTTP 500 `was collected before with the same name and label values`, all `pg_*` panels empty (seen on staging after the weekly prod restore, 2026-12-15) | a custom query returned duplicate label sets (old `pg_stat_statements` rows whose dbid no longer exists all become `datname="unknown"`). Quick fix: `sudo -u postgres psql -c 'SELECT pg_stat_statements_reset();'`. Permanent fix: `GROUP BY` all label columns; `pg_vps_statements` does that since 2026-12-15, so make sure the VPS has the current queries file |
 
 ## Adding a new service database
 For a new `<svc>_db`, in addition to the DB itself:
