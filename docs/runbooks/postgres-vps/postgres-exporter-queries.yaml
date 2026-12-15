@@ -1,0 +1,246 @@
+# Custom queries for prometheus-postgres-exporter (VPS). Metric prefix pg_vps_ avoids clashes with built-ins.
+#
+# Two kinds of query:
+#  - master: true  (pg_vps_activity ... pg_vps_statements): cluster-wide views, run ONCE on the
+#    original DSN (db `postgres`). MUST stay master: true, else with --auto-discover-databases they
+#    would run once per discovered DB and emit duplicate series.
+#  - master: false (pg_vps_tables): per-database view (pg_stat_user_tables). With
+#    --auto-discover-databases --include-databases=iam_db,finance_db,ppc_db the exporter v0.15.0
+#    runs it on every discovered DB. Requires role `monitor` CONNECTION LIMIT 6, CONNECT on those DBs
+#    and a pg_hba line for them (see b6-guide.md B6.6c). Without those flags it only runs on `postgres`
+#    (0 user tables -> no series, harmless).
+# NOTE: exporter 0.15.0 built-in stat_user_tables collector (new collector package) uses ONLY the
+# first DSN, so auto-discover never gives per-DB pg_stat_user_tables_*; that is why pg_vps_tables exists.
+
+pg_vps_activity:
+  master: true
+  query: |
+    SELECT d.datname AS datname,
+           COALESCE(a.usename, 'none') AS usename,
+           s.state AS state,
+           count(a.pid) AS conns,
+           COALESCE(max(EXTRACT(EPOCH FROM (now() - a.xact_start))), 0) AS max_xact_age_seconds,
+           COALESCE(max(EXTRACT(EPOCH FROM (now() - a.state_change))), 0) AS max_state_age_seconds
+    FROM pg_database d
+    CROSS JOIN (VALUES ('active'),('idle'),('idle in transaction'),('idle in transaction (aborted)')) AS s(state)
+    LEFT JOIN pg_stat_activity a
+           ON a.datname = d.datname AND a.state = s.state AND a.backend_type = 'client backend'
+    WHERE d.datname IN ('iam_db','finance_db','ppc_db')
+    GROUP BY d.datname, a.usename, s.state
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - usename:
+        usage: "LABEL"
+        description: "Role"
+    - state:
+        usage: "LABEL"
+        description: "Backend state"
+    - conns:
+        usage: "GAUGE"
+        description: "Client connections"
+    - max_xact_age_seconds:
+        usage: "GAUGE"
+        description: "Age of oldest open transaction (any state)"
+    - max_state_age_seconds:
+        usage: "GAUGE"
+        description: "Time the longest-lived backend has been in this state"
+
+pg_vps_settings:
+  master: true
+  query: |
+    SELECT (SELECT setting::int FROM pg_settings WHERE name = 'max_connections') AS max_connections,
+           (SELECT setting::int FROM pg_settings WHERE name = 'superuser_reserved_connections') AS reserved_connections,
+           (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend') AS total_connections
+  metrics:
+    - max_connections:
+        usage: "GAUGE"
+        description: "max_connections"
+    - reserved_connections:
+        usage: "GAUGE"
+        description: "superuser_reserved_connections"
+    - total_connections:
+        usage: "GAUGE"
+        description: "All client backends (all databases)"
+
+pg_vps_locks:
+  master: true
+  query: |
+    SELECT d.datname AS datname, m.mode AS mode, count(l.pid) AS locks,
+           count(l.pid) FILTER (WHERE NOT l.granted) AS waiting
+    FROM pg_database d
+    CROSS JOIN (VALUES ('AccessShareLock'),('RowShareLock'),('RowExclusiveLock'),('ShareUpdateExclusiveLock'),
+                       ('ShareLock'),('ShareRowExclusiveLock'),('ExclusiveLock'),('AccessExclusiveLock')) AS m(mode)
+    LEFT JOIN pg_locks l ON l.database = d.oid AND l.mode = m.mode
+    WHERE d.datname IN ('iam_db','finance_db','ppc_db')
+    GROUP BY d.datname, m.mode
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - mode:
+        usage: "LABEL"
+        description: "Lock mode"
+    - locks:
+        usage: "GAUGE"
+        description: "Locks held or awaited"
+    - waiting:
+        usage: "GAUGE"
+        description: "Locks not yet granted"
+
+pg_vps_database_size:
+  master: true
+  query: |
+    SELECT datname, pg_database_size(datname) AS bytes
+    FROM pg_database WHERE datname IN ('iam_db','finance_db','ppc_db')
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - bytes:
+        usage: "GAUGE"
+        description: "Database size in bytes"
+
+pg_vps_postmaster:
+  master: true
+  query: |
+    SELECT EXTRACT(EPOCH FROM pg_postmaster_start_time()) AS start_time_seconds
+  metrics:
+    - start_time_seconds:
+        usage: "GAUGE"
+        description: "Postmaster start time (unix epoch seconds)"
+
+# PG17+: checkpoint counters moved from pg_stat_bgwriter to pg_stat_checkpointer.
+pg_vps_checkpointer:
+  master: true
+  query: |
+    SELECT num_timed, num_requested, write_time, sync_time, buffers_written
+    FROM pg_stat_checkpointer
+  metrics:
+    - num_timed:
+        usage: "COUNTER"
+        description: "Scheduled checkpoints performed"
+    - num_requested:
+        usage: "COUNTER"
+        description: "Requested checkpoints performed"
+    - write_time:
+        usage: "COUNTER"
+        description: "Checkpoint write time (ms)"
+    - sync_time:
+        usage: "COUNTER"
+        description: "Checkpoint sync time (ms)"
+    - buffers_written:
+        usage: "COUNTER"
+        description: "Buffers written during checkpoints"
+
+# Top 10 statements by total time; no query text (look it up by queryid in DataGrip).
+# pg_stat_statements lives in DB `postgres` but covers all DBs.
+# GROUP BY keeps (datname, usename, queryid) unique: dead dbids (e.g. after a staging restore) all map to
+# 'unknown', and toplevel/dbid variants share a name; duplicates make the exporter 500 the whole /metrics.
+pg_vps_statements:
+  master: true
+  query: |
+    SELECT COALESCE(d.datname, 'unknown') AS datname,
+           COALESCE(r.rolname, 'unknown') AS usename,
+           s.queryid::text AS queryid,
+           sum(s.calls) AS calls,
+           sum(s.total_exec_time) AS total_exec_time_ms,
+           sum(s.total_exec_time) / NULLIF(sum(s.calls), 0) AS mean_exec_time_ms,
+           sum(s.rows) AS rows
+    FROM pg_stat_statements s
+    LEFT JOIN pg_database d ON d.oid = s.dbid
+    LEFT JOIN pg_roles r ON r.oid = s.userid
+    WHERE s.queryid IS NOT NULL
+    GROUP BY 1, 2, 3
+    ORDER BY total_exec_time_ms DESC
+    LIMIT 10
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - usename:
+        usage: "LABEL"
+        description: "Role"
+    - queryid:
+        usage: "LABEL"
+        description: "pg_stat_statements queryid"
+    - calls:
+        usage: "GAUGE"
+        description: "Executions (gauge: top-10 membership changes)"
+    - total_exec_time_ms:
+        usage: "GAUGE"
+        description: "Total execution time (ms)"
+    - mean_exec_time_ms:
+        usage: "GAUGE"
+        description: "Mean execution time (ms)"
+    - rows:
+        usage: "GAUGE"
+        description: "Rows returned/affected"
+
+pg_vps_tables:
+  master: false
+  query: |
+    WITH t AS (
+      SELECT schemaname, relname, n_dead_tup, n_live_tup,
+             pg_total_relation_size(relid) AS total_bytes,
+             COALESCE(EXTRACT(EPOCH FROM (now() - last_autovacuum)), -1) AS last_autovacuum_age_seconds,
+             COALESCE(EXTRACT(EPOCH FROM (now() - last_autoanalyze)), -1) AS last_autoanalyze_age_seconds,
+             row_number() OVER (ORDER BY pg_total_relation_size(relid) DESC) AS rn_size,
+             row_number() OVER (ORDER BY n_dead_tup DESC) AS rn_dead
+      FROM pg_stat_user_tables
+      WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+    )
+    SELECT current_database() AS datname, schemaname, relname, n_dead_tup, n_live_tup, total_bytes,
+           last_autovacuum_age_seconds, last_autoanalyze_age_seconds
+    FROM t
+    WHERE rn_size <= 15 OR rn_dead <= 15
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - schemaname:
+        usage: "LABEL"
+        description: "Schema"
+    - relname:
+        usage: "LABEL"
+        description: "Table"
+    - n_dead_tup:
+        usage: "GAUGE"
+        description: "Estimated dead tuples"
+    - n_live_tup:
+        usage: "GAUGE"
+        description: "Estimated live tuples"
+    - total_bytes:
+        usage: "GAUGE"
+        description: "Total relation size incl. indexes and TOAST"
+    - last_autovacuum_age_seconds:
+        usage: "GAUGE"
+        description: "Seconds since last autovacuum (-1 = never)"
+    - last_autoanalyze_age_seconds:
+        usage: "GAUGE"
+        description: "Seconds since last autoanalyze (-1 = never)"
+
+# P8b guardrail (ADR 0001: schema `public` only). Per-database (master: false) like pg_vps_tables:
+# one series per schema other than public / pg_* / information_schema. Alert "VPS PostgreSQL
+# non-public schema" fires on any schema not in the allow-list (prod finance_db `cmp`, see
+# docs/migration-postgres/v2/table-ownership.md). No series = healthy.
+pg_vps_nonpublic_schema:
+  master: false
+  query: |
+    SELECT current_database() AS datname, n.nspname AS schemaname, count(c.oid) AS objects
+    FROM pg_namespace n
+    LEFT JOIN pg_class c ON c.relnamespace = n.oid
+    WHERE n.nspname NOT IN ('public', 'information_schema')
+      AND n.nspname NOT LIKE 'pg\_%'
+    GROUP BY n.nspname
+  metrics:
+    - datname:
+        usage: "LABEL"
+        description: "Database"
+    - schemaname:
+        usage: "LABEL"
+        description: "Schema other than public"
+    - objects:
+        usage: "GAUGE"
+        description: "Relations (tables/views/sequences/indexes) in the schema"
