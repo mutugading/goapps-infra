@@ -11,6 +11,8 @@
 # Pakai:  DUMP=/tmp/_spool_t028i2a scripts/local/payroll-initload-gladi.sh
 #         SKIP_BUILD=1 ...   (pakai image payroll-service:gladi yang ada)    KEEP=1 ...   (namespace tidak dihapus)
 #         SKIP_STEPS="gl-setup" ...   (lewati langkah initial load yang berhenti karena EXCEPTION sumber; hasil tetap MERAH)
+#         GL_SETUP_P74=1 ...   (D-114 (3a): flag guard -allow-exceptions -expect-exceptions 4 -allow-exception-match '<P74>'
+#                                hanya ke langkah gl-setup; exception lain tetap gagal di kode, hasil boleh HIJAU)
 # Keluaran $OUT (default /tmp/t028i2a): migrate.log, check_ready.txt, initial-load.sh (render), initial-load.log,
 # postload.txt, dummy.txt, validate.json, durasi.txt. DATA GAJI RIIL: dump hanya disalin ke emptyDir namespace lokal
 # (ikut terhapus); keluaran berisi agregat saja. Tidak memakai port host atau stack docker compose.
@@ -202,6 +204,18 @@ for s in ${SKIP_STEPS:-}; do
   grep -q "^\$S $s " "$W/initial-load.sh" || { echo "SKIP_STEPS: langkah $s tidak ada di skrip runbook"; exit 1; }
   sed -i "/^\$S $s /d" "$W/initial-load.sh"; echo "== SKIP_STEPS: $s dilewati (gladi)"
 done
+# GL_SETUP_P74=1: cabang (a) D-114 (3) runbook §2.3. Hanya langkah gl-setup yang diberi flag; guard di kode (T028i2c)
+# menolak bila exception bukan tepat 4 x teks P74, jadi dump dengan exception lain tetap MERAH.
+GL_P74_MSG='komponen POTONGAN 74 (JAKARTA) tanpa peta sysid di pyr_component_legacy_map'
+if [ "${GL_SETUP_P74:-0}" = "1" ]; then
+  case " ${SKIP_STEPS:-} " in *" gl-setup "*) echo "GL_SETUP_P74=1 dan SKIP_STEPS=gl-setup tidak boleh bersamaan"; exit 1 ;; esac
+  [ "$(grep -c "^\$S gl-setup " "$W/initial-load.sh")" = "1" ] || { echo "GL_SETUP_P74: langkah gl-setup tidak tepat satu"; exit 1; }
+  sed -i "/^\\\$S gl-setup /s/\$/ -allow-exceptions -expect-exceptions 4 -allow-exception-match '$GL_P74_MSG'/" "$W/initial-load.sh"
+  grep -q -- "-allow-exception-match '$GL_P74_MSG'\$" "$W/initial-load.sh" || { echo "GL_SETUP_P74: flag gagal ditambahkan"; exit 1; }
+  echo "== GL_SETUP_P74: gl-setup dengan guard D-114 (3a)"
+elif [ -n "${GL_SETUP_P74:-}" ] && [ "$GL_SETUP_P74" != "0" ]; then
+  echo "GL_SETUP_P74 harus 0 atau 1"; exit 1
+fi
 if grep -n '<[A-Z_]*>' "$W/initial-load.sh"; then echo "placeholder runbook belum terisi (lihat di atas)"; exit 1; fi
 cp "$W/initial-load.sh" "$OUT/initial-load.sh"
 # render Job persis seperti runbook (yq: activeDeadlineSeconds, limit memori, command sh -c, args = skrip)
