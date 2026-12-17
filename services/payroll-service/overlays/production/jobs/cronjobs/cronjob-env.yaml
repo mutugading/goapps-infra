@@ -1,0 +1,14 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: payroll-hris-emp-dryrun
+spec:
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: payroll-sync
+              env:
+                - name: APP_ENV
+                  value: "production"
