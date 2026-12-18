@@ -63,6 +63,9 @@ installs the HRIS runner when `ORACLE_HRIS_HOST/SERVICE/USER/PASSWORD` are all s
 The runner is registered only at startup -- restart the pod after fixing credentials.
 Patch: `services/finance-service/overlays/{production,staging}/patches/env-oracle-hris.yaml`.
 
+| `ORACLE_IF_HOST`, `ORACLE_IF_PORT`, `ORACLE_IF_SERVICE` | `oracle-credentials/ORACLE_HOST`, `/ORACLE_PORT`, `/ORACLE_SERVICE` (optional) | finance-service, finance-worker (staging; ERP writer) |
+| `ORACLE_IF_USER`, `ORACLE_IF_PASSWORD` | `oracle-credentials/ORACLE_MGTDAT_USER`, `/ORACLE_MGTDAT_PASSWORD` (optional) | finance-service, finance-worker (staging; ERP writer) |
+
 ### Database
 
 | Env var | Source (production) | Source (staging) | Used by |
