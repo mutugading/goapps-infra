@@ -158,7 +158,7 @@ run_job() { # <n>
   local n=$1 pod
   $K delete job payroll-migrate --ignore-not-found --wait=true >/dev/null
   $K apply -f "$OUT/migrate-job-rendered.yaml" >/dev/null
-  # ConfigMap payroll-cli-config ikut di jobs/migrate; networkpolicy dan templates tidak di-apply
+  # ConfigMap payroll-cli-config + NetworkPolicy ikut di jobs/migrate; templates tidak di-apply
   echo "== Job payroll-migrate, run $n"
   if ! $K wait --for=condition=complete job/payroll-migrate --timeout=240s >/dev/null 2>&1; then
     echo "Job run $n GAGAL / timeout"; $K get pods -l job-name=payroll-migrate || true

@@ -1027,7 +1027,7 @@ kubectl create secret generic minio-secret -n minio \
 
 `ppc-internal-token`'s single key `PPC_INTERNAL_TOKEN` is consumed twice by both `ppc-service` `deployment.yaml` and `seed-job.yaml` — as `PPC_INTERNAL_TOKEN` and as `PPC_JWT_SERVICE_SECRET`. Its **value must equal** the `INTERNAL_SERVICE_TOKEN` in `goapps-internal-token` in the same namespace, because finance/IAM validate the incoming token against their own. Different value per environment. See `docs/runbooks/ppc-service-deployment.md`.
 
-Payroll (own DB `payroll_db`, schemas `payroll`/`payroll_stg`, roles from `bootstrap.sql`, not `new-service-db.sh`): Jobs live in `services/payroll-service/{base,overlays/<env>}/jobs/{migrate,templates,networkpolicy}` and connect direct to the VPS. Full procedure, user map and PII key escrow: `docs/runbooks/payroll-service-deployment.md`.
+Payroll (own DB `payroll_db`, schemas `payroll`/`payroll_stg`, roles from `bootstrap.sql`, not `new-service-db.sh`): Jobs live in `services/payroll-service/{base,overlays/<env>}/jobs/{migrate,templates,cronjobs}` and connect direct to the VPS. Full procedure, user map and PII key escrow: `docs/runbooks/payroll-service-deployment.md`.
 
 **Full env var → secret key mapping per workload** (e.g. `ORACLE_HRIS_USER` ← `oracle-credentials/ORACLE_MGTHRIS_USER`): `docs/secrets-env-inventory.md`. Check it before adding an env var or secret -- reuse an existing key instead of guessing a name, and update it in the same PR.
 

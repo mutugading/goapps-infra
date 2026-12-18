@@ -13,7 +13,7 @@
 - gRPC **50054**, HTTP **8084** (`/healthz`, `/livez`, `/readyz`, `/metrics`). No Ingress: the frontend BFF reaches it over in-cluster gRPC.
 - Runtime path: pod -> `pgbouncer-vps` (key `payroll_db`) -> VPS (`192.168.0.60` staging / `192.168.0.40` production), role `payroll_app` only (RLS applies).
 - **Jobs connect DIRECT to the VPS, never via PgBouncer** (host/sslmode from ConfigMap `payroll-cli-config`: `PG_HOST`, `PG_SSLMODE=require`). Reason: DDL and session-level advisory locks (`mailer`, `report`) break under `pool_mode = transaction`.
-- Deployment is API only. All one-off work is Jobs under `services/payroll-service/{base,overlays/<env>}/jobs/{migrate,templates,networkpolicy}`, applied by hand, **not synced by ArgoCD**.
+- Deployment is API only. All one-off work is Jobs under `services/payroll-service/{base,overlays/<env>}/jobs/{migrate,templates,cronjobs}`, applied by hand, **not synced by ArgoCD**.
 - Image: `ghcr.io/mutugading/payroll-service:<TAG>` (bare-SHA tags). The same `<TAG>` must be used for the Deployment and every Job (the image carries `migrate`, `grants.sql`, `check_ready.sql` and the four CLIs).
 
 Manifests: `services/payroll-service/{base,overlays/staging,overlays/production}`.
@@ -120,10 +120,7 @@ The overlay `images.newTag` is `latest` until Image Updater writes a bare-SHA ta
 > TODO: record here the first image tag / CI workflow name once the first build exists (not in this repo yet).
 
 ### Step 6 — NetworkPolicy for the Jobs (deny ingress to CLI/migrate pods)
-```bash
-kustomize build services/payroll-service/overlays/$ENV/jobs/networkpolicy | kubectl apply -f -
-```
-(`kubectl kustomize <path>` renders the same.) The API's own policy is in `base/networkpolicy.yaml` and is synced by ArgoCD.
+No separate apply: NetworkPolicy `payroll-jobs-deny-ingress` is part of `jobs/migrate` and goes in with Step 7, so it exists before any CLI Job runs. The API's own policy is in `base/networkpolicy.yaml` and is synced by ArgoCD.
 
 ### Step 7 — migrate (+ grants), one Job, before the rollout
 `<TAG>` = the image tag for this release (the Deployment's tag once Image Updater has written it, else the GHCR SHA tag).
@@ -132,7 +129,7 @@ kustomize build services/payroll-service/overlays/$ENV/jobs/migrate | sed "s|IMA
 kubectl wait -n $NS --for=condition=complete job/payroll-migrate --timeout=10m
 kubectl logs -n $NS job/payroll-migrate --all-containers
 ```
-This renders ConfigMap `payroll-cli-config` + Job `payroll-migrate`, which must exist before any CLI Job (Step 9). The Job has two parts:
+This renders ConfigMap `payroll-cli-config` + Job `payroll-migrate` + NetworkPolicy `payroll-jobs-deny-ingress` (nothing else; `jobs/templates` is never applied as a set), which must exist before any CLI Job (Step 9). The Job has two parts:
 1. initContainer `payroll-migrate`: `migrate up` (version table **`schema_migrations_payroll`** in schema `payroll`, via `x-migrations-table`), then copies `/app/deploy/grants.sql` to an emptyDir.
 2. container `payroll-grants` (`postgres:18.6-alpine`): `psql -f grants.sql` as `payroll_migrator`. Migrations carry no GRANT/REVOKE (ADR 0001); without this step new tables are not visible to `payroll_app`/`payroll_recon`.
 
