@@ -27,6 +27,10 @@ kubectl exec -n $NS deploy/<deploy> -- env | grep '^ORACLE' | sed 's/=.*/=<set>/
 | `pgbouncer-vps-userlist` | `userlist.txt` (scram auth file) | Namespace `database`; used by `pgbouncer-vps`. |
 | `finance-db-secret` / `iam-db-secret` / `ppc-db-secret` | `APP_USER`, `APP_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD` | `APP_*` = runtime `<svc>_app`; `OWNER_*` = `<svc>_owner` for migrate/seed jobs. Per-service roles (ADR 0001), staging and production. `postgres-secret` was removed with the in-cluster Postgres (2026-11-10). |
 | `goapps-auth-secret` | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | |
+| `payroll-db-secret` | `APP_USER`, `APP_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD`, `ETL_USER`, `ETL_PASSWORD`, `RO_USER`, `RO_PASSWORD` | Roles `payroll_{app,etl,recon}` (+ NOLOGIN group `payroll_ro`; `RO_*` = login `payroll_recon`, password key `goapps/<env>/postgres/payroll_recon`) + login `payroll_migrator` on `payroll_db`. `OWNER_*` = `payroll_migrator` (LOGIN; password key `goapps/<env>/postgres/payroll_migrator`), not `payroll_owner` (NOLOGIN); objects stay owned by `payroll_owner` via the role setting in bootstrap.sql. `APP_*` also goes in `pgbouncer-vps-userlist`. Host/sslmode are in ConfigMap `payroll-cli-config`, not here. |
+| `payroll-pii-secret` | `PAYROLL_PII_KEY`, `PAYROLL_PII_HMAC_KEY` | >= 32 bytes each, must differ (`config.ValidatePIIKeys`). |
+| `payroll-smtp-secret` | `PAYROLL_SMTP_PASSWORD` | Mounted as a file by payroll-mailer. |
+| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_LETTERHEAD`, `_TRANSFER_FEE`, `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | Layout text for payroll-report (envFrom). |
 | `goapps-internal-token` | `INTERNAL_SERVICE_TOKEN` | Service-to-service token. |
 | `ppc-internal-token` | `PPC_INTERNAL_TOKEN` | Value **must equal** `INTERNAL_SERVICE_TOKEN` in the same namespace. |
 | `goapps-chat-secret` | `CHAT_MASTER_KEY` | IAM chat encryption. |
@@ -60,6 +64,8 @@ Patch: `services/finance-service/overlays/{production,staging}/patches/env-oracl
 
 | `ORACLE_IF_HOST`, `ORACLE_IF_PORT`, `ORACLE_IF_SERVICE` | `oracle-credentials/ORACLE_HOST`, `/ORACLE_PORT`, `/ORACLE_SERVICE` (optional) | finance-service, finance-worker (staging; ERP writer) |
 | `ORACLE_IF_USER`, `ORACLE_IF_PASSWORD` | `oracle-credentials/ORACLE_MGTDAT_USER`, `/ORACLE_MGTDAT_PASSWORD` (optional) | finance-service, finance-worker (staging; ERP writer) |
+| `PAYROLL_SYNC_ORACLE_HOST`, `_PORT`, `_SERVICE` | `oracle-credentials/ORACLE_HOST`, `/ORACLE_PORT`, `/ORACLE_SERVICE` | payroll-sync Job, payroll-hris-emp-dryrun CronJob (both envs, same values) |
+| `PAYROLL_SYNC_ORACLE_USER`, `_PASSWORD` | `oracle-credentials/ORACLE_MGTDAT_USER`, `/ORACLE_MGTDAT_PASSWORD` (account MGTDAT, SELECT on MGTHRIS) | payroll-sync Job, payroll-hris-emp-dryrun CronJob |
 
 ### Database
 

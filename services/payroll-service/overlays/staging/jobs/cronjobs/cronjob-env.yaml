@@ -1,0 +1,16 @@
+# staging: suspended until go-live (D-112 (2)); `kubectl patch cronjob payroll-hris-emp-dryrun -p '{"spec":{"suspend":false}}'` to enable.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: payroll-hris-emp-dryrun
+spec:
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: payroll-sync
+              env:
+                - name: APP_ENV
+                  value: "staging"

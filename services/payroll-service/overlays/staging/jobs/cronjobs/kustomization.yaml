@@ -1,0 +1,10 @@
+# payroll-hris-emp-dryrun (staging, T190): dry-run only, applied by hand (not ArgoCD):
+#   kustomize build services/payroll-service/overlays/staging/jobs/cronjobs | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -f -
+# ConfigMap payroll-cli-config comes from ../migrate (apply that first). Jobs connect DIRECT to the VPS 192.168.0.60:5432.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: goapps-staging
+resources:
+- ../../../../base/jobs/cronjobs
+patches:
+- path: cronjob-env.yaml
