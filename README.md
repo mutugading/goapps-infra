@@ -321,7 +321,8 @@ goapps-infra/
 │   │   └── overlays/
 │   │       ├── staging/              # Staging overrides
 │   │       └── production/           # Production overrides
-│   └── frontend/                     # Frontend service
+│   ├── frontend/                     # Frontend service
+│   └── mutugading-web/               # Company marketing site (Next.js)
 │       ├── base/
 │       └── overlays/
 │
@@ -858,7 +859,8 @@ Runner labels:
 
 Install runner:
 ```bash
-./scripts/install-runner.sh
+./scripts/install-runner.sh staging      # first runner
+./scripts/install-runner.sh staging 2    # extra runner on same VPS
 ```
 
 ---
