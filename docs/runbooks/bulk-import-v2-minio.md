@@ -17,10 +17,11 @@
 
 | Env | File | Origin |
 |-----|------|--------|
-| Staging | `overlays/staging/minio/minio-patch.yaml` | `https://staging-goapps.mutugading.com:24169` |
-| Production | `overlays/production/minio/minio-patch.yaml` | `https://goapps.mutugading.com:24169` |
+| Staging | `overlays/staging/minio/minio-patch.yaml` | `https://staging-goapps.mutugading.com:24169,https://staging-goapps.mutugading.com` |
+| Production | `overlays/production/minio/minio-patch.yaml` | `https://goapps.mutugading.com:24169,https://goapps.mutugading.com` |
 
-> The origin MUST match the frontend page origin **exactly, including the port**. The
+> Each origin MUST match the frontend page origin **exactly, including the port**. The list is
+> comma-separated and covers both the NodePort URL and the URL without port (issue #167). The
 > app is served on the ingress NodePort `:24169`, so the browser's `Origin` header is
 > `https://<host>:24169` — an allow-origin without the port (i.e. implicit 443) will NOT
 > match and the presigned PUT is blocked by CORS. Update this value if that port changes.

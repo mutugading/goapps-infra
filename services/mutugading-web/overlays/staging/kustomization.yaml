@@ -1,0 +1,60 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: goapps-staging
+resources:
+- ../../base
+patches:
+- target:
+    kind: Deployment
+    name: mutugading-web
+  patch: |-
+    - op: replace
+      path: /spec/replicas
+      value: 1
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: SITE_NOINDEX
+        value: "1"
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_PROVIDER
+        value: live
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_API_BASE_URL
+        value: https://staging-apps.mutugading.com:15039/api/v1
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: mutugading-web-cms
+            key: CMS_API_KEY
+    - op: add
+      path: /spec/template/spec/containers/0/env/-
+      value:
+        name: CMS_WEBHOOK_SECRET
+        valueFrom:
+          secretKeyRef:
+            name: mutugading-web-cms
+            key: CMS_WEBHOOK_SECRET
+- target:
+    kind: Ingress
+    name: mutugading-web
+  patch: |-
+    - op: replace
+      path: /spec/rules/0/host
+      value: staging.mutugading.com
+    - op: add
+      path: /spec/tls
+      value:
+      - hosts:
+        - staging.mutugading.com
+        secretName: goapps-tls   # wildcard *.mutugading.com
+images:
+- name: ghcr.io/mutugading/mutugading-web
+  newTag: e760e56
