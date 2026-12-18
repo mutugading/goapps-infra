@@ -1012,11 +1012,10 @@ kubectl create secret generic minio-secret -n minio \
 | `grafana-smtp-secret` | `monitoring` | password |
 | `goapps-internal-token` | `goapps-staging`, `goapps-production` | INTERNAL_SERVICE_TOKEN |
 | `ppc-internal-token` | `goapps-staging`, `goapps-production` | PPC_INTERNAL_TOKEN |
-| `oracle-credentials` | `goapps-staging`, `goapps-production` | ORACLE_HOST, ORACLE_PORT, ORACLE_SERVICE, ORACLE_USER, ORACLE_PASSWORD, ORACLE_MGTHRIS_USER/PASSWORD, ORACLE_MGTAPPS_USER/PASSWORD, ORACLE_MGTDAT_USER/PASSWORD (production-verified; HRIS = MGTHRIS) |
+| `oracle-credentials` | `goapps-staging`, `goapps-production` | ORACLE_HOST, ORACLE_PORT, ORACLE_SERVICE, ORACLE_USER, ORACLE_PASSWORD, ORACLE_MGTHRIS_USER/PASSWORD, ORACLE_MGTAPPS_USER/PASSWORD, ORACLE_MGTDAT_USER/PASSWORD (production-verified; HRIS = MGTHRIS). Payroll sync (Job + hris-emp CronJob) reads HOST/PORT/SERVICE + MGTDAT_USER/PASSWORD as PAYROLL_SYNC_ORACLE_* |
 | `finance-db-secret`, `iam-db-secret`, `ppc-db-secret` | `goapps-staging`, `goapps-production` | APP_USER, APP_PASSWORD (runtime role `<svc>_app`, via `pgbouncer-vps`), OWNER_USER, OWNER_PASSWORD (`<svc>_owner`, migrate/seed jobs, direct to the VPS) |
 | `payroll-db-secret` | `goapps-staging`, `goapps-production` | APP_USER/APP_PASSWORD (`payroll_app`, API via `pgbouncer-vps`; report/mailer Jobs direct), OWNER_USER/OWNER_PASSWORD (`payroll_migrator`, migrate Job), ETL_USER/ETL_PASSWORD (`payroll_etl`, sync Job), RO_USER/RO_PASSWORD (`payroll_recon`, recon Job) |
 | `payroll-pii-secret` | `goapps-staging`, `goapps-production` | PAYROLL_PII_KEY, PAYROLL_PII_HMAC_KEY (>= 32 bytes each, different; escrow, never rotate after data load) |
-| `payroll-oracle-sync-secret` | `goapps-staging`, `goapps-production` | PAYROLL_SYNC_ORACLE_HOST, _PORT, _SERVICE, _USER, _PASSWORD (payroll-sync Job only) |
 | `payroll-smtp-secret` | `goapps-staging`, `goapps-production` | PAYROLL_SMTP_PASSWORD (file mount, payroll-mailer Job) |
 | `payroll-report-config` | `goapps-staging`, `goapps-production` | PAYROLL_REPORT_COMPANY_NAME, _BANK_BRANCH, _ESCROW_ACCOUNT, _LETTERHEAD, _SIGNER1/2_NAME/_TITLE, _TRANSFER_FEE, PAYROLL_SLIP_PERHATIAN, PAYROLL_SLIP_CONTACT_IT (payroll-report Job, envFrom) |
 | `pgbouncer-vps-userlist` | `database` | userlist with scram verifiers for the `<svc>_app` roles (PgBouncer auth) |

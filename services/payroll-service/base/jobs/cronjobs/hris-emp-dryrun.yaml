@@ -4,7 +4,8 @@
 # The run history + report items are written to the payroll DB by the CLI (T187) and read on the UI (T189); the JSON `-out` only
 # lands in the emptyDir and is discarded with the pod (salary-adjacent PII, masked, never kubectl cp it to a ticket).
 # Template, not synced by ArgoCD (like the other Jobs): `kustomize build overlays/<env>/jobs/cronjobs | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -f -`.
-# Oracle account: payroll-oracle-sync-secret must point to the PRODUCTION instance mgtoradb-scan.mutugading.com (NOT 192.168.0.7, T184).
+# Oracle account: shared oracle-credentials (ORACLE_HOST/PORT/SERVICE + ORACLE_MGTDAT_USER/PASSWORD, account MGTDAT), the Secret of the
+# namespace the CronJob runs in. Staging and production hold the same values, so staging also reads the same Oracle (T184).
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -65,15 +66,15 @@ spec:
                 - name: PAYROLL_PII_HMAC_KEY
                   valueFrom: {secretKeyRef: {name: payroll-pii-secret, key: PAYROLL_PII_HMAC_KEY}}
                 - name: PAYROLL_SYNC_ORACLE_HOST
-                  valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_HOST}}
+                  valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_HOST}}
                 - name: PAYROLL_SYNC_ORACLE_PORT
-                  valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_PORT}}
+                  valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_PORT}}
                 - name: PAYROLL_SYNC_ORACLE_SERVICE
-                  valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_SERVICE}}
+                  valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_SERVICE}}
                 - name: PAYROLL_SYNC_ORACLE_USER
-                  valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_USER}}
+                  valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_MGTDAT_USER}}
                 - name: PAYROLL_SYNC_ORACLE_PASSWORD
-                  valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_PASSWORD}}
+                  valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_MGTDAT_PASSWORD}}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

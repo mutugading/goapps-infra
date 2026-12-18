@@ -32,7 +32,7 @@ Create in **both** `goapps-staging` and `goapps-production`, with different valu
 | | `ETL_USER`=`payroll_etl`, `ETL_PASSWORD` | `payroll-sync` |
 | | `RO_USER`=`payroll_recon`, `RO_PASSWORD` | `payroll-recon` |
 | `payroll-pii-secret` | `PAYROLL_PII_KEY`, `PAYROLL_PII_HMAC_KEY` | API, `payroll-sync`, `payroll-mailer` (both keys); `payroll-report` (`PAYROLL_PII_KEY` only) |
-| `payroll-oracle-sync-secret` | `PAYROLL_SYNC_ORACLE_HOST`, `_PORT`, `_SERVICE`, `_USER`, `_PASSWORD` | `payroll-sync` only (read-only account `PAYROLL_SYNC_RO`, not `oracle-credentials`) |
+| `oracle-credentials` (existing) | `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE` -> `PAYROLL_SYNC_ORACLE_HOST`, `_PORT`, `_SERVICE`; `ORACLE_MGTDAT_USER`, `ORACLE_MGTDAT_PASSWORD` -> `PAYROLL_SYNC_ORACLE_USER`, `_PASSWORD` | `payroll-sync` Job and `payroll-hris-emp-dryrun` CronJob. Account MGTDAT (SELECT on MGTHRIS); no payroll-specific Oracle secret. Same values in staging and production. |
 | `payroll-smtp-secret` | `PAYROLL_SMTP_PASSWORD` | `payroll-mailer`, mounted as a file at `/etc/payroll/smtp/PAYROLL_SMTP_PASSWORD` |
 | `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_BANK_BRANCH`, `_ESCROW_ACCOUNT`, `_LETTERHEAD` (lines joined by `\|`), `_SIGNER1_NAME`, `_SIGNER1_TITLE`, `_SIGNER2_NAME`, `_SIGNER2_TITLE`, `_TRANSFER_FEE` (optional, default 2200), `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | `payroll-report` via `envFrom` (the whole secret) |
 | `goapps-auth-secret` (existing) | `JWT_ACCESS_SECRET` | API (must be the same as IAM) |
@@ -55,7 +55,7 @@ Losing either key makes every encrypted PII column (NIK, NPWP, bank account) unr
 
 ```bash
 NS=goapps-staging   # or goapps-production
-for s in payroll-db-secret payroll-pii-secret payroll-oracle-sync-secret payroll-smtp-secret payroll-report-config; do
+for s in payroll-db-secret payroll-pii-secret oracle-credentials payroll-smtp-secret payroll-report-config; do
   echo "== $s"; kubectl get secret "$s" -n "$NS" -o jsonpath='{.data}' | jq 'keys'
 done
 kubectl get secret payroll-db-secret -n "$NS" -o jsonpath='{.data.OWNER_USER}' | base64 -d; echo   # must print payroll_migrator

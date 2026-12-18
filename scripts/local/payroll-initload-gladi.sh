@@ -109,9 +109,9 @@ $K create secret generic payroll-db-secret \
   --from-literal=ETL_USER=payroll_etl --from-literal=ETL_PASSWORD="$PW_ETL" \
   --from-literal=RO_USER=payroll_recon --from-literal=RO_PASSWORD="$PW_RECON" >/dev/null
 $K create secret generic payroll-pii-secret --from-literal=PAYROLL_PII_KEY="$(rnd)" --from-literal=PAYROLL_PII_HMAC_KEY="$(rnd)" >/dev/null
-$K create secret generic payroll-oracle-sync-secret --from-literal=PAYROLL_SYNC_ORACLE_HOST=none \
-  --from-literal=PAYROLL_SYNC_ORACLE_PORT=1521 --from-literal=PAYROLL_SYNC_ORACLE_SERVICE=none \
-  --from-literal=PAYROLL_SYNC_ORACLE_USER=none --from-literal=PAYROLL_SYNC_ORACLE_PASSWORD=none >/dev/null
+$K create secret generic oracle-credentials --from-literal=ORACLE_HOST=none \
+  --from-literal=ORACLE_PORT=1521 --from-literal=ORACLE_SERVICE=none \
+  --from-literal=ORACLE_MGTDAT_USER=none --from-literal=ORACLE_MGTDAT_PASSWORD=none >/dev/null
 
 # ---- 4. render overlay staging/jobs/{migrate,templates} + patch lokal (di luar repo) ----
 cat > "$W/kustomization.yaml" <<EOF

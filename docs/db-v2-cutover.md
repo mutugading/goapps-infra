@@ -29,7 +29,7 @@ done
 
 Payroll (T028s) has four roles and more secrets than the loop above; use the full commands in
 `base/secrets/secrets-template.yaml` (blocks `payroll-db-secret`, `payroll-pii-secret`,
-`payroll-oracle-sync-secret`, `payroll-smtp-secret`, `payroll-report-config`):
+`payroll-smtp-secret`, `payroll-report-config`; Oracle sync reuses the existing `oracle-credentials`):
 
 ```bash
 kubectl create secret generic payroll-db-secret -n $NS \

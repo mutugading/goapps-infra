@@ -54,17 +54,17 @@ spec:
               valueFrom: {secretKeyRef: {name: payroll-pii-secret, key: PAYROLL_PII_KEY}}
             - name: PAYROLL_PII_HMAC_KEY
               valueFrom: {secretKeyRef: {name: payroll-pii-secret, key: PAYROLL_PII_HMAC_KEY}}
-            # Oracle HRIS sync (D-58): dedicated read-only account PAYROLL_SYNC_RO, NOT the shared oracle-credentials.
+            # Oracle HRIS sync: shared oracle-credentials, account MGTDAT (SELECT on MGTHRIS); env names unchanged, so no code change.
             - name: PAYROLL_SYNC_ORACLE_HOST
-              valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_HOST}}
+              valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_HOST}}
             - name: PAYROLL_SYNC_ORACLE_PORT
-              valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_PORT}}
+              valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_PORT}}
             - name: PAYROLL_SYNC_ORACLE_SERVICE
-              valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_SERVICE}}
+              valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_SERVICE}}
             - name: PAYROLL_SYNC_ORACLE_USER
-              valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_USER}}
+              valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_MGTDAT_USER}}
             - name: PAYROLL_SYNC_ORACLE_PASSWORD
-              valueFrom: {secretKeyRef: {name: payroll-oracle-sync-secret, key: PAYROLL_SYNC_ORACLE_PASSWORD}}
+              valueFrom: {secretKeyRef: {name: oracle-credentials, key: ORACLE_MGTDAT_PASSWORD}}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
