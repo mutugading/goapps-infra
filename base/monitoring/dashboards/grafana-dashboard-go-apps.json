@@ -699,11 +699,16 @@
                     },
                     {
                         "selected": false,
+                        "text": "payroll-service",
+                        "value": "payroll-service"
+                    },
+                    {
+                        "selected": false,
                         "text": "frontend",
                         "value": "frontend"
                     }
                 ],
-                "query": "finance-service,iam-service,ppc-service,frontend",
+                "query": "finance-service,iam-service,ppc-service,payroll-service,frontend",
                 "queryValue": "",
                 "skipUrlSync": false,
                 "type": "custom"
