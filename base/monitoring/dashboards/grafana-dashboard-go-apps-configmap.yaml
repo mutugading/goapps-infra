@@ -579,9 +579,10 @@ data:
                         {"selected": false, "text": "finance-service", "value": "finance-service"},
                         {"selected": false, "text": "iam-service", "value": "iam-service"},
                         {"selected": false, "text": "ppc-service", "value": "ppc-service"},
+                        {"selected": false, "text": "payroll-service", "value": "payroll-service"},
                         {"selected": false, "text": "frontend", "value": "frontend"}
                     ],
-                    "query": "finance-service,iam-service,ppc-service,frontend",
+                    "query": "finance-service,iam-service,ppc-service,payroll-service,frontend",
                     "queryValue": "",
                     "skipUrlSync": false,
                     "type": "custom"
