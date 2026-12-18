@@ -30,7 +30,7 @@ kubectl exec -n $NS deploy/<deploy> -- env | grep '^ORACLE' | sed 's/=.*/=<set>/
 | `payroll-db-secret` | `APP_USER`, `APP_PASSWORD`, `OWNER_USER`, `OWNER_PASSWORD`, `ETL_USER`, `ETL_PASSWORD`, `RO_USER`, `RO_PASSWORD` | Roles `payroll_{app,etl,recon}` (+ NOLOGIN group `payroll_ro`; `RO_*` = login `payroll_recon`, password key `goapps/<env>/postgres/payroll_recon`) + login `payroll_migrator` on `payroll_db`. `OWNER_*` = `payroll_migrator` (LOGIN; password key `goapps/<env>/postgres/payroll_migrator`), not `payroll_owner` (NOLOGIN); objects stay owned by `payroll_owner` via the role setting in bootstrap.sql. `APP_*` also goes in `pgbouncer-vps-userlist`. Host/sslmode are in ConfigMap `payroll-cli-config`, not here. |
 | `payroll-pii-secret` | `PAYROLL_PII_KEY`, `PAYROLL_PII_HMAC_KEY` | >= 32 bytes each, must differ (`config.ValidatePIIKeys`). |
 | `payroll-smtp-secret` | `PAYROLL_SMTP_PASSWORD` | Mounted as a file by payroll-mailer. |
-| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_BANK_BRANCH`, `_ESCROW_ACCOUNT`, `_LETTERHEAD`, `_SIGNER1_NAME/_TITLE`, `_SIGNER2_NAME/_TITLE`, `_TRANSFER_FEE`, `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | Layout text for payroll-report (envFrom). |
+| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_LETTERHEAD`, `_TRANSFER_FEE`, `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | Layout text for payroll-report (envFrom). |
 | `goapps-internal-token` | `INTERNAL_SERVICE_TOKEN` | Service-to-service token. |
 | `ppc-internal-token` | `PPC_INTERNAL_TOKEN` | Value **must equal** `INTERNAL_SERVICE_TOKEN` in the same namespace. |
 | `goapps-chat-secret` | `CHAT_MASTER_KEY` | IAM chat encryption. |

@@ -1017,7 +1017,7 @@ kubectl create secret generic minio-secret -n minio \
 | `payroll-db-secret` | `goapps-staging`, `goapps-production` | APP_USER/APP_PASSWORD (`payroll_app`, API via `pgbouncer-vps`; report/mailer Jobs direct), OWNER_USER/OWNER_PASSWORD (`payroll_migrator`, migrate Job), ETL_USER/ETL_PASSWORD (`payroll_etl`, sync Job), RO_USER/RO_PASSWORD (`payroll_recon`, recon Job) |
 | `payroll-pii-secret` | `goapps-staging`, `goapps-production` | PAYROLL_PII_KEY, PAYROLL_PII_HMAC_KEY (>= 32 bytes each, different; escrow, never rotate after data load) |
 | `payroll-smtp-secret` | `goapps-staging`, `goapps-production` | PAYROLL_SMTP_PASSWORD (file mount, payroll-mailer Job) |
-| `payroll-report-config` | `goapps-staging`, `goapps-production` | PAYROLL_REPORT_COMPANY_NAME, _BANK_BRANCH, _ESCROW_ACCOUNT, _LETTERHEAD, _SIGNER1/2_NAME/_TITLE, _TRANSFER_FEE, PAYROLL_SLIP_PERHATIAN, PAYROLL_SLIP_CONTACT_IT (payroll-report Job, envFrom) |
+| `payroll-report-config` | `goapps-staging`, `goapps-production` | PAYROLL_REPORT_COMPANY_NAME, _LETTERHEAD, _TRANSFER_FEE, PAYROLL_SLIP_PERHATIAN, PAYROLL_SLIP_CONTACT_IT (payroll-report Job, envFrom) |
 | `pgbouncer-vps-userlist` | `database` | userlist with scram verifiers for the `<svc>_app` roles (PgBouncer auth) |
 | `goapps-chat-secret` | `goapps-staging`, `goapps-production` | CHAT_MASTER_KEY |
 | `rabbitmq-secret` | `database`, `goapps-staging`, `goapps-production` | RABBITMQ_USER, RABBITMQ_PASSWORD |

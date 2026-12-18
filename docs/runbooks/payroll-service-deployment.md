@@ -34,7 +34,7 @@ Create in **both** `goapps-staging` and `goapps-production`, with different valu
 | `payroll-pii-secret` | `PAYROLL_PII_KEY`, `PAYROLL_PII_HMAC_KEY` | API, `payroll-sync`, `payroll-mailer` (both keys); `payroll-report` (`PAYROLL_PII_KEY` only) |
 | `oracle-credentials` (existing) | `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE` -> `PAYROLL_SYNC_ORACLE_HOST`, `_PORT`, `_SERVICE`; `ORACLE_MGTDAT_USER`, `ORACLE_MGTDAT_PASSWORD` -> `PAYROLL_SYNC_ORACLE_USER`, `_PASSWORD` | `payroll-sync` Job and `payroll-hris-emp-dryrun` CronJob. Account MGTDAT (SELECT on MGTHRIS); no payroll-specific Oracle secret. Same values in staging and production. |
 | `payroll-smtp-secret` | `PAYROLL_SMTP_PASSWORD` | `payroll-mailer`, mounted as a file at `/etc/payroll/smtp/PAYROLL_SMTP_PASSWORD` |
-| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_BANK_BRANCH`, `_ESCROW_ACCOUNT`, `_LETTERHEAD` (lines joined by `\|`), `_SIGNER1_NAME`, `_SIGNER1_TITLE`, `_SIGNER2_NAME`, `_SIGNER2_TITLE`, `_TRANSFER_FEE` (optional, default 2200), `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | `payroll-report` via `envFrom` (the whole secret) |
+| `payroll-report-config` | `PAYROLL_REPORT_COMPANY_NAME`, `_LETTERHEAD` (lines joined by `\|`), `_TRANSFER_FEE` (optional, default 2200), `PAYROLL_SLIP_PERHATIAN`, `PAYROLL_SLIP_CONTACT_IT` | `payroll-report` via `envFrom` (the whole secret) |
 | `goapps-auth-secret` (existing) | `JWT_ACCESS_SECRET` | API (must be the same as IAM) |
 | `ghcr-secret` (existing) | `.dockerconfigjson` | every payroll pod |
 
@@ -42,7 +42,7 @@ Notes:
 - `OWNER_USER` **must be `payroll_migrator`** (LOGIN). `payroll_owner` is NOLOGIN and cannot authenticate; objects are still owned by `payroll_owner` because `bootstrap.sql` sets `role = 'payroll_owner'` for `payroll_migrator` in `payroll_db`.
 - `payroll_recon` is a LOGIN member of the NOLOGIN group `payroll_ro` (D-77). Do not put `payroll_ro` in `RO_USER`.
 - `APP_PASSWORD` must equal the `"payroll_app"` entry in secret `pgbouncer-vps-userlist` (namespace `database`).
-- `PAYROLL_REPORT_COMPANY_NAME`, `_BANK_BRANCH`, `_ESCROW_ACCOUNT` and both signers are required by the bank report; without them `payroll-report bank` fails. `PAYROLL_REPORT_LOGO` is optional and needs a file in the image/mount, so it is not part of the Secret.
+- `PAYROLL_REPORT_COMPANY_NAME` is required by the report config; without it `payroll-report bank` fails. Bank branch, escrow account and the two signers are per division in table `pyr_report_division` (D-121), not in the Secret. `PAYROLL_REPORT_LOGO` is optional and needs a file in the image/mount, so it is not part of the Secret.
 - Host, port, user and from-address of SMTP are plain env in `mailer-job.yaml` (`mail.mutugading.com:465`, TLS, `mgtpayslip@mutugading.com`); only the password is secret.
 - `PAYROLL_PII_KEY` and `PAYROLL_PII_HMAC_KEY`: >= 32 bytes each, **different** (`config.ValidatePIIKeys` rejects equal or sample values outside development). Generate once per environment: `openssl rand -hex 32` twice.
 
@@ -155,6 +155,7 @@ Then check as a DBA on the VPS: `SELECT version, dirty FROM schema_migrations_ia
 2. `kubectl rollout status deploy/payroll-service -n $NS`; `kubectl get pods -n $NS -l app=payroll-service`; `/healthz` `/readyz` healthy; `kubectl get servicemonitor payroll-service -n $NS`.
 3. Reference data (once, API with `payroll.*` admin): currency IDR, company MGT (note `<CID>`), divisions SOLO and JAKARTA, user scopes. Optional mail accounts: `seed_mail_account.sql` as `payroll_migrator`. Steps and variables: backend `runbook-golive.md` §1 (7)-(8).
 4. Two API accounts must exist before rehearsal/go-live: maker and checker (maker != checker, D-80 (5)); see backend `runbook-golive.md` §0.
+5. Before any BANK export (`payroll-report bank` or the BANK API), fill the bank text per division in UI master company "Laporan bank per divisi" (table `pyr_report_division`, D-121): SOLO and JAKARTA each need bank branch, escrow account, signer 1 and signer 2 (name + title). Without a complete row the export fails; there is no fallback to Secret values.
 
 Production differences: namespace `goapps-production`, VPS `192.168.0.40`, manual ArgoCD sync, real data only (D-68; `sync dummy-*` refuses `APP_ENV=production`).
 
