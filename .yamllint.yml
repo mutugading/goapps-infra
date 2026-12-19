@@ -7,11 +7,13 @@ rules:
     level: warning
   truthy:
     allowed-values: ['true', 'false', 'yes', 'no']
+    check-keys: false  # GitHub Actions `on:` key
   comments:
     min-spaces-from-content: 1
   indentation:
     spaces: 2
-    indent-sequences: true
+    # kustomize / ArgoCD Image Updater write `images:` lists unindented; accept both styles
+    indent-sequences: whatever
   document-start: disable
   empty-lines:
     max: 2
@@ -19,3 +21,6 @@ rules:
 ignore: |
   .git/
   node_modules/
+  # monitoring: additive-only, edited surgically, never reformatted (CLAUDE.md §monitoring)
+  base/monitoring/
+  docs/runbooks/manifests/grafana-alerting-backup/

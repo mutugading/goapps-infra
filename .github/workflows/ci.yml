@@ -22,7 +22,7 @@ jobs:
   validate:
     name: Validate Manifests
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -90,7 +90,7 @@ jobs:
   lint:
     name: Lint YAML
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -100,12 +100,12 @@ jobs:
 
       - name: Lint YAML files
         run: |
-          yamllint -c .yamllint.yml . || true  # Non-blocking for now
+          yamllint -c .yamllint.yml .  # errors fail the job; long lines are warnings
 
   security:
     name: Security Scan
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

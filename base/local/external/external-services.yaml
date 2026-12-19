@@ -33,9 +33,9 @@ endpoints:
     conditions:
       ready: true
 ports:
-    - name: postgresql
-      port: 6440
-      protocol: TCP
+  - name: postgresql
+    port: 6440
+    protocol: TCP
 ---
 apiVersion: v1
 kind: Service
@@ -67,9 +67,9 @@ endpoints:
     conditions:
       ready: true
 ports:
-    - name: redis
-      port: 6379
-      protocol: TCP
+  - name: redis
+    port: 6379
+    protocol: TCP
 ---
 apiVersion: v1
 kind: Service
@@ -101,9 +101,9 @@ endpoints:
     conditions:
       ready: true
 ports:
-    - name: amqp
-      port: 5672
-      protocol: TCP
+  - name: amqp
+    port: 5672
+    protocol: TCP
 ---
 apiVersion: v1
 kind: Service
@@ -139,12 +139,12 @@ endpoints:
     conditions:
       ready: true
 ports:
-    - name: s3
-      port: 9000
-      protocol: TCP
-    - name: console
-      port: 9001
-      protocol: TCP
+  - name: s3
+    port: 9000
+    protocol: TCP
+  - name: console
+    port: 9001
+    protocol: TCP
 ---
 # postgres-v2: DIRECT (non-pooled) path to pg v2 on the host (:5440), for opt-in
 # migrate/seed Jobs (DDL, advisory locks, session options don't work via PgBouncer).
@@ -178,6 +178,6 @@ endpoints:
     conditions:
       ready: true
 ports:
-    - name: postgresql
-      port: 5440
-      protocol: TCP
+  - name: postgresql
+    port: 5440
+    protocol: TCP

@@ -1,7 +1,7 @@
 # ============================================================================
 # Combined Ingress - Path-Based Routing with TLS (STAGING)
 # ============================================================================
-# 
+#
 # Akses via HTTPS (path-based):
 # - Grafana:    https://staging-goapps.mutugading.com/grafana
 # - Prometheus: https://staging-goapps.mutugading.com/prometheus
