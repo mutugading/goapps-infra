@@ -189,3 +189,23 @@ jobs:
 
       - name: Smoke test
         run: bash scripts/ci/smoke-test.sh goapps-production
+
+  notify-failure:
+    name: Notify failure
+    if: failure() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    needs: [sync-staging, sync-production, sync-production-only]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WF: ${{ github.workflow }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="CI failing on main: $WF"
+          n=$(gh issue list -R "$REPO" --state open --label ci-failure --search "in:title \"$title\"" --json number -q '.[0].number')
+          body="Run: $URL (commit ${SHA:0:7})"
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$REPO" --body "$body"; else gh issue create -R "$REPO" --title "$title" --label ci-failure --body "$body"; fi
