@@ -60,7 +60,6 @@ jobs:
           # Use auth token via environment variable
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app sync infra-apps --server localhost:8080 --plaintext --prune || true
             argocd app sync finance-service-staging --server localhost:8080 --plaintext --prune || true
             argocd app sync finance-cost-orchestrator-staging --server localhost:8080 --plaintext --prune || true
             argocd app sync finance-cost-worker-staging --server localhost:8080 --plaintext --prune || true
@@ -82,7 +81,6 @@ jobs:
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
             # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
             argocd app wait \
-              infra-apps \
               finance-service-staging \
               finance-cost-orchestrator-staging \
               finance-cost-worker-staging \
@@ -123,8 +121,6 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            # infra-apps: the production token has no rights on it (PermissionDenied) — best effort, like staging
-            argocd app sync infra-apps --server localhost:8080 --plaintext --prune || echo 'warn: infra-apps sync skipped'
             argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
             argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
             argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
@@ -186,8 +182,6 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            # infra-apps: the production token has no rights on it (PermissionDenied) — best effort, like staging
-            argocd app sync infra-apps --server localhost:8080 --plaintext --prune || echo 'warn: infra-apps sync skipped'
             argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
             argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
             argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
