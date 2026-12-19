@@ -117,3 +117,23 @@ jobs:
           scan-ref: '.'
           exit-code: '0'  # Non-blocking for now
           severity: 'CRITICAL,HIGH'
+
+  kubeconform:
+    name: Kubeconform
+    runs-on: ubuntu-latest
+    continue-on-error: true  # advisory until schema noise is triaged
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Kustomize
+        uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3.0.0
+        with:
+          kustomize-version: ${{ env.KUSTOMIZE_VERSION }}
+
+      - name: Install kubeconform (checksum verified)
+        run: bash scripts/ci/install-kubeconform.sh
+
+      - name: Validate rendered manifests
+        run: bash scripts/ci/kubeconform.sh
