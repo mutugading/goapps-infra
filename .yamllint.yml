@@ -5,6 +5,9 @@ rules:
   line-length:
     max: 200
     level: warning
+    # DATABASE_URL / argocd one-liners: a single unbreakable token, never wrap
+    allow-non-breakable-words: true
+    allow-non-breakable-inline-mappings: true
   truthy:
     allowed-values: ['true', 'false', 'yes', 'no']
     check-keys: false  # GitHub Actions `on:` key
