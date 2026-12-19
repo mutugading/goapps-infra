@@ -41,7 +41,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Get ArgoCD Pod
         id: argocd
@@ -85,6 +85,9 @@ jobs:
           "
           echo "Applications healthy"
 
+      - name: Smoke test
+        run: bash scripts/ci/smoke-test.sh goapps-staging
+
   sync-production:
     name: Sync Production
     runs-on: [self-hosted, production, goapps-runner]
@@ -94,7 +97,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Get ArgoCD Pod
         id: argocd
@@ -134,6 +137,9 @@ jobs:
           "
           echo "Applications healthy"
 
+      - name: Smoke test
+        run: bash scripts/ci/smoke-test.sh goapps-production
+
   sync-production-only:
     name: Sync Production (Direct)
     runs-on: [self-hosted, production, goapps-runner]
@@ -142,7 +148,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Get ArgoCD Pod
         id: argocd
@@ -180,3 +186,26 @@ jobs:
             argocd app wait infra-apps finance-service-production iam-service-production ppc-service-production frontend-production --server localhost:8080 --plaintext --timeout 600
           "
           echo "Applications healthy"
+
+      - name: Smoke test
+        run: bash scripts/ci/smoke-test.sh goapps-production
+
+  notify-failure:
+    name: Notify failure
+    if: failure() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
+    needs: [sync-staging, sync-production, sync-production-only]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WF: ${{ github.workflow }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="CI failing on main: $WF"
+          n=$(gh issue list -R "$REPO" --state open --label ci-failure --search "in:title \"$title\"" --json number -q '.[0].number')
+          body="Run: $URL (commit ${SHA:0:7})"
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$REPO" --body "$body"; else gh issue create -R "$REPO" --title "$title" --label ci-failure --body "$body"; fi
