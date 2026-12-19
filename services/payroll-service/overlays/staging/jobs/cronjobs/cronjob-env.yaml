@@ -14,3 +14,21 @@ spec:
               env:
                 - name: APP_ENV
                   value: "staging"
+---
+# payroll-mailer (T224, D-123 (3)): stays suspended until T028g5 (real SMTP) + go-live; open with
+#   kubectl patch cronjob payroll-mailer -n goapps-staging -p '{"spec":{"suspend":false}}'
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: payroll-mailer
+spec:
+  suspend: true
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          containers:
+            - name: payroll-mailer
+              env:
+                - name: APP_ENV
+                  value: "staging"

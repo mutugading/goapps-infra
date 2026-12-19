@@ -1,4 +1,5 @@
-# payroll-hris-emp-dryrun (production, T190): dry-run only, applied by hand (not ArgoCD):
+# payroll-hris-emp-dryrun (production, T190: dry-run only) and payroll-mailer (production, T224: send-due, suspended), applied by hand (not ArgoCD).
+# The two CronJobs are independent: pick one with `yq 'select(.metadata.name == "<name>")'` before kubectl apply. Render:
 #   kustomize build services/payroll-service/overlays/production/jobs/cronjobs | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -f -
 # ConfigMap payroll-cli-config comes from ../migrate (apply that first). Jobs connect DIRECT to the VPS 192.168.0.40:5432.
 apiVersion: kustomize.config.k8s.io/v1beta1

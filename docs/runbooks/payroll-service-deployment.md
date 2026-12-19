@@ -184,6 +184,22 @@ kubectl logs -n $NS -f job/payroll-<cli>
 - `payroll-mailer` and `payroll-report` hold an advisory lock per session: keep `PG_HOST` on the VPS, never `pgbouncer-vps`.
 - Full flag sets: `docs/runbook-golive.md` of the backend (§2-§5); each CLI prints its usage with `-h`.
 
+### Scheduled slip mailer (CronJob `payroll-mailer`, T224, D-123)
+
+Slip batches are queued from the UI/API (`/hr/payroll/distribution`); `payroll-api` never talks SMTP. Sending is done by CronJob `payroll-mailer` (`base/jobs/cronjobs/payroll-mailer.yaml`): `*/5 * * * *` Asia/Jakarta, `concurrencyPolicy: Forbid`, runs `mailer send-due -yes` (all DRAFT/RUNNING batches whose scheduled time is empty or due, one batch per lock). Same secrets/env/securityContext as the `payroll-mailer` Job template. Applied by hand, not by ArgoCD.
+
+- **Ships `suspend: true`** in base and both overlays. It sends REAL email: open it only after T028g5 (SMTP proven from the cluster) **and** go-live of the period being sent.
+- Render and apply (CronJob only; the `hris-emp` dry-run lives in the same kustomization):
+  ```bash
+  kustomize build services/payroll-service/overlays/$ENV/jobs/cronjobs | sed "s|IMAGE_TAG|<TAG>|" \
+    | yq 'select(.metadata.name == "payroll-mailer")' | kubectl apply -f -
+  ```
+- Open / close: `kubectl patch cronjob payroll-mailer -n $NS -p '{"spec":{"suspend":false}}'` (and `true` to stop). Re-applying the manifest resets it to suspended; patch again afterwards.
+- **DSN must be a direct Postgres connection**, never PgBouncer: `send-due` uses a session-level `pg_try_advisory_lock` per batch, which breaks under `pool_mode = transaction`. The CronJob builds `PAYROLL_APP_DSN` from ConfigMap `payroll-cli-config` (`PG_HOST` = the VPS, as the Job templates do); do not point `PG_HOST` at `pgbouncer-vps`.
+- **Known failure loop:** if a batch was created from run X but the ACTIVE run is now Y, `send-due` fails with "batch dibuat dari run X, ACTIVE sekarang Y" and the Job exits 1 on **every** tick (every 5 min, a failed Job each time, Grafana backup/job alerts) until the batch is cancelled from the UI (`Cancel`, reason >= 5 characters) or the run is restored. Cancel the stale batch; do not delete the failed Jobs as a fix.
+- Check: `kubectl get cronjob,job -n $NS -l component=cli`; logs `kubectl logs -n $NS job/<job>` (one line per batch plus `batch_diproses=N`).
+- Rollback = suspend. Items already SENT are not re-sent; failed ones follow the retry rules in the app (Retry/Resend from the UI).
+
 ---
 
 ## 6. Rollback
