@@ -114,10 +114,14 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app sync infra-apps --server localhost:8080 --plaintext --prune
+            # infra-apps: the production token has no rights on it (PermissionDenied) — best effort, like staging
+            argocd app sync infra-apps --server localhost:8080 --plaintext --prune || echo 'warn: infra-apps sync skipped'
             argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
             argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
             argocd app sync ppc-service-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-cost-worker-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-cost-orchestrator-production --server localhost:8080 --plaintext --prune
             argocd app sync frontend-production --server localhost:8080 --plaintext --prune
             # mutugading-web-production is added at cutover (DNS still on old WordPress)
           "
@@ -133,7 +137,7 @@ jobs:
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
             # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
-            argocd app wait infra-apps finance-service-production iam-service-production ppc-service-production frontend-production --server localhost:8080 --plaintext --timeout 600
+            argocd app wait finance-service-production finance-worker-production iam-service-production ppc-service-production finance-cost-worker-production finance-cost-orchestrator-production frontend-production --server localhost:8080 --plaintext --timeout 600
           "
           echo "Applications healthy"
 
@@ -165,10 +169,14 @@ jobs:
 
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app sync infra-apps --server localhost:8080 --plaintext --prune
+            # infra-apps: the production token has no rights on it (PermissionDenied) — best effort, like staging
+            argocd app sync infra-apps --server localhost:8080 --plaintext --prune || echo 'warn: infra-apps sync skipped'
             argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
             argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
             argocd app sync ppc-service-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-cost-worker-production --server localhost:8080 --plaintext --prune
+            argocd app sync finance-cost-orchestrator-production --server localhost:8080 --plaintext --prune
             argocd app sync frontend-production --server localhost:8080 --plaintext --prune
           "
           echo "Production sync triggered"
@@ -183,7 +191,7 @@ jobs:
           kubectl exec -n argocd $ARGOCD_POD -- sh -c "
             export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
             # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
-            argocd app wait infra-apps finance-service-production iam-service-production ppc-service-production frontend-production --server localhost:8080 --plaintext --timeout 600
+            argocd app wait finance-service-production finance-worker-production iam-service-production ppc-service-production finance-cost-worker-production finance-cost-orchestrator-production frontend-production --server localhost:8080 --plaintext --timeout 600
           "
           echo "Applications healthy"
 
