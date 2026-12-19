@@ -939,7 +939,7 @@ Triggered on: push to `main`/`develop`, PRs to `main`.
 
 Triggered on: push to `main` (paths: `base/**`, `overlays/**`, `services/**`, `argocd/**`) or manual dispatch.
 
-- **Staging**: Automatic on push. Runs on self-hosted runner (`staging` label). Syncs `infra-apps`, `finance-service-staging`, `frontend-staging`, `iam-service-staging`. Waits for healthy (600s timeout).
+- **Staging**: Automatic on push. Runs on self-hosted runner (`staging` label). Syncs `finance-service-staging`, `frontend-staging`, `iam-service-staging`. Waits for healthy (600s timeout).
 - **Production**: Manual dispatch only (choose `production` or `all`). Runs on self-hosted runner (`production` label). Requires `sync-staging` to succeed first when using `all`.
 
 Authentication: Uses `ARGOCD_AUTH_TOKEN` secrets (`ARGOCD_TOKEN_STAGING`, `ARGOCD_TOKEN_PRODUCTION`). ArgoCD CLI runs inside the ArgoCD server pod via `kubectl exec`.
