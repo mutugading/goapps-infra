@@ -438,3 +438,18 @@ kubectl run test-net --rm -it --image=busybox -- /bin/sh -c \
 │ k8s-dashboard│ Kubernetes Dashboard                            │
 └─────────────┴───────────────────────────────────────────────────┘
 ```
+
+---
+
+## Promote ke Production
+
+Image Updater hanya aktif di staging. Tag production berubah hanya lewat PR promote:
+
+```bash
+./scripts/promote-production.sh --dry-run   # tabel prod -> staging + daftar commit
+./scripts/promote-production.sh             # tulis newTag staging ke overlays/production
+git switch -c promote/prod-$(date +%Y%m%d) && git commit -am "chore(prod): promote staging tags"
+# push, PR, merge, lalu jalankan workflow "Sync ArgoCD" dengan environment=production
+```
+
+Semua 7 service dipromosikan sekaligus; review diff PR sebagai approval tunggal.
