@@ -10,4 +10,4 @@ for d in services/*/overlays/production; do
   df=$(diff -u <(echo "$a") <(echo "$b") | tail -n +3)
   [ -n "$df" ] && printf '### %s\n```diff\n%s\n```\n' "$d" "$df" >> "$res"
 done
-{ echo "## Production render diff"; if [ -s "$res" ]; then head -c 60000 "$res"; [ "$(wc -c < "$res")" -gt 60000 ] && echo "... truncated"; else echo "No rendered production changes."; fi; } >> "$OUT"
+{ echo "## Production render diff"; if [ -s "$res" ]; then head -c 60000 "$res"; if [ "$(wc -c < "$res")" -gt 60000 ]; then echo "... truncated"; fi; else echo "No rendered production changes."; fi; } >> "$OUT"
