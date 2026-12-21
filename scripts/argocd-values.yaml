@@ -25,4 +25,6 @@ configs:
       p, role:ci, applications, sync, goapps/*-staging, allow
       p, role:ci, applications, get, goapps/*-production, allow
       p, role:ci, applications, sync, goapps/*-production, allow
+      # `argocd app sync` reads the AppProject (sync windows) before syncing.
+      p, role:ci, projects, get, goapps, allow
       g, ci, role:ci
