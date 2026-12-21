@@ -1,0 +1,139 @@
+# services/registry.yaml — source of truth for "what is deployed and how it migrates".
+# Read by scripts/promote-production.sh, scripts/ci/smoke-test.sh, sync-argocd.yml (app
+# lists) and validated by scripts/ci/check-registry.sh (CI "Validate Manifests").
+# Every goapps-backend service with services/<dir>/migrations/** MUST have an entry.
+#
+# Fields:
+#   name        infra dir services/<name>
+#   repo        source repo (commit diff); source_dir = path in that repo
+#   image       container image; the staging tag is read from the staging overlay
+#   deployed    false = registered but not in infra yet (skipped by sync/promote/smoke)
+#   apps        ArgoCD Application per env (null = not deployed there)
+#   deployment  Deployment name (rollout check)
+#   health      {service, port, path} probed via the API-server service proxy; null = none
+#   smoke       false = excluded from smoke-test.sh (default true)
+#   migrated_by service whose migration must succeed before this one rolls
+#   databases   executor: presync-hook | manual-signoff | none
+#               hook_envs: envs where migrate_job is an ArgoCD PreSync hook in the app
+#               overlay; other envs keep it in overlays/<env>/jobs (manual *-setup.sh)
+#
+# Order matters: promote-production.sh prints services in this order.
+version: 1
+services:
+  - name: finance-service
+    repo: goapps-backend
+    source_dir: services/finance
+    image: ghcr.io/mutugading/finance-service
+    deployed: true
+    apps: {staging: finance-service-staging, production: finance-service-production}
+    deployment: finance-service
+    health: {service: finance-service, port: 8080, path: /healthz}
+    databases:
+      - name: finance_db
+        engine: postgres
+        executor: presync-hook
+        migrate_job: finance-migrate
+        migrations_path: migrations/postgres
+        migrations_table: schema_migrations_finance
+        hook_envs: []
+
+  - name: finance-worker  # same image as finance-service, no own migrations
+    repo: goapps-backend
+    source_dir: services/finance
+    image: ghcr.io/mutugading/finance-service
+    deployed: true
+    apps: {staging: finance-worker-staging, production: finance-worker-production}
+    deployment: finance-worker
+    migrated_by: finance-service
+    health: null  # no Service
+
+  - name: iam-service
+    repo: goapps-backend
+    source_dir: services/iam
+    image: ghcr.io/mutugading/iam-service
+    deployed: true
+    apps: {staging: iam-service-staging, production: iam-service-production}
+    deployment: iam-service
+    health: {service: iam-service, port: 8081, path: /healthz}
+    databases:
+      - name: iam_db
+        engine: postgres
+        executor: presync-hook
+        migrate_job: iam-migrate
+        migrations_path: migrations/postgres
+        migrations_table: schema_migrations_iam
+        hook_envs: []
+
+  - name: ppc-service
+    repo: goapps-backend
+    source_dir: services/ppc
+    image: ghcr.io/mutugading/ppc-service
+    deployed: true
+    apps: {staging: ppc-service-staging, production: ppc-service-production}
+    deployment: ppc-service
+    health: {service: ppc-service, port: 8082, path: /healthz}
+    databases:
+      - name: ppc_db
+        engine: postgres
+        executor: presync-hook
+        migrate_job: ppc-migrate
+        migrations_path: migrations/postgres
+        migrations_table: schema_migrations_ppc
+        hook_envs: []
+
+  - name: finance-cost-worker  # uses finance_db
+    repo: goapps-backend
+    source_dir: services/finance-cost-worker
+    image: ghcr.io/mutugading/finance-cost-worker
+    deployed: true
+    apps: {staging: finance-cost-worker-staging, production: finance-cost-worker-production}
+    deployment: finance-cost-worker
+    migrated_by: finance-service
+    health: {service: finance-cost-worker, port: 8093, path: /healthz}
+
+  - name: finance-cost-orchestrator  # uses finance_db
+    repo: goapps-backend
+    source_dir: services/finance-cost-orchestrator
+    image: ghcr.io/mutugading/finance-cost-orchestrator
+    deployed: true
+    apps: {staging: finance-cost-orchestrator-staging, production: finance-cost-orchestrator-production}
+    deployment: finance-cost-orchestrator
+    migrated_by: finance-service
+    health: {service: finance-cost-orchestrator, port: 8092, path: /healthz}
+
+  - name: frontend
+    repo: goapps-frontend
+    source_dir: .
+    image: ghcr.io/mutugading/goapps-frontend
+    deployed: true
+    apps: {staging: frontend-staging, production: frontend-production}
+    deployment: frontend
+    health: {service: frontend, port: 80, path: /api/health}
+
+  # Company website, not part of the goapps release. The production app exists but is
+  # synced manually at its own cutover (DNS still on the old WordPress).
+  - name: mutugading-web
+    repo: mutugading-web
+    source_dir: .
+    image: ghcr.io/mutugading/mutugading-web
+    deployed: true
+    apps: {staging: mutugading-web-staging, production: null}
+    deployment: mutugading-web
+    health: {service: mutugading-web, port: 80, path: /api/health}
+    smoke: false
+
+  - name: payroll-service
+    repo: goapps-backend
+    source_dir: services/payroll
+    image: ghcr.io/mutugading/payroll-service
+    deployed: false
+    blocked_by: goapps-infra#163
+    apps: {staging: null, production: null}
+    databases:
+      - name: payroll_db
+        engine: postgres
+        executor: presync-hook
+        migrate_job: payroll-migrate
+        migrations_path: migrations/postgres
+        migrations_table: payroll.schema_migrations_payroll
+        hook_envs: []

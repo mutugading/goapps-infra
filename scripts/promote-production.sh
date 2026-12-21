@@ -17,7 +17,14 @@ case "${1:-}" in
   *) echo "Usage: $0 [--dry-run]" >&2; exit 2 ;;
 esac
 
-SERVICES=(finance-service finance-worker iam-service ppc-service finance-cost-worker finance-cost-orchestrator frontend)
+# shellcheck source=SCRIPTDIR/lib/yq.sh
+. scripts/lib/yq.sh
+ensure_yq
+# Services + source repo come from services/registry.yaml (deployed, with a production app), in file order.
+SERVICES=() REPOS=()
+while IFS=' ' read -r svc repo; do SERVICES+=("$svc"); REPOS+=("$repo"); done < <(
+  yq -r '.services[] | select(.deployed == true and .apps.production != null) | .name + " " + .repo' services/registry.yaml)
+((${#SERVICES[@]} > 0)) || { echo "no services in services/registry.yaml" >&2; exit 1; }
 ORG=mutugading
 
 # get_tag <kustomization.yaml> <image-name>: newTag of the images[] entry with that name
@@ -44,7 +51,8 @@ set_tag() {
 
 declare -a CHANGED=()
 printf '%-28s %-22s %s\n' SERVICE "PROD -> STAGING" CHANGED
-for svc in "${SERVICES[@]}"; do
+for i in "${!SERVICES[@]}"; do
+  svc="${SERVICES[$i]}"
   stg="services/$svc/overlays/staging/kustomization.yaml"
   prd="services/$svc/overlays/production/kustomization.yaml"
   [[ -f $stg && -f $prd ]] || { echo "missing overlay for $svc" >&2; exit 1; }
@@ -52,15 +60,14 @@ for svc in "${SERVICES[@]}"; do
   [[ -n $img ]] || { echo "no image in $stg" >&2; exit 1; }
   new="$(get_tag "$stg" "$img")"; old="$(get_tag "$prd" "$img")"
   [[ $new =~ ^[a-f0-9]{7,40}$ ]] || { echo "invalid staging tag for $svc: '$new'" >&2; exit 1; }
-  if [[ $new == "$old" ]]; then flag=no; else flag=YES; CHANGED+=("$svc|$img|$old|$new"); fi
+  if [[ $new == "$old" ]]; then flag=no; else flag=YES; CHANGED+=("$svc|$img|$old|$new|${REPOS[$i]}"); fi
   printf '%-28s %-22s %s\n' "$svc" "$old -> $new" "$flag"
 done
 
 if ((${#CHANGED[@]} == 0)); then echo "nothing to promote"; exit 0; fi
 
 for row in "${CHANGED[@]}"; do
-  IFS='|' read -r svc img old new <<<"$row"
-  repo=goapps-backend; [[ $svc == frontend ]] && repo=goapps-frontend
+  IFS='|' read -r svc img old new repo <<<"$row"
   echo; echo "== $svc ($repo $old...$new)"
   gh api "repos/$ORG/$repo/compare/$old...$new" \
     -q '.commits[] | "\(.sha[0:7]) \(.commit.message | split("\n")[0])"' 2>/dev/null \
@@ -70,7 +77,7 @@ done
 if $DRY_RUN; then echo; echo "dry-run: no files written"; exit 0; fi
 
 for row in "${CHANGED[@]}"; do
-  IFS='|' read -r svc img _ new <<<"$row"
+  IFS='|' read -r svc img _ new _ <<<"$row"
   set_tag "services/$svc/overlays/production/kustomization.yaml" "$img" "$new"
 done
 echo; git diff --stat
