@@ -1,7 +1,8 @@
 # Release production: the ONE path that changes and syncs production.
 #   plan    (ubuntu-latest, read-only): PROD -> STAGING table, commits, migrations, blockers
 #   deploy  (production runner, environment production = one approval): App token ->
-#           commit prod tags to main -> sync apps in order -> verify -> smoke
+#           commit prod tags to main -> sync apps in order (PreSync migrate hooks run
+#           inside the sync) -> verify each MIGRATE_RESULT vs the plan -> smoke
 #   notify-failure: ci-failure issue
 # Logic lives in scripts/release/{plan,deploy}.sh; runbook: docs/runbooks/release-production.md
 name: Release production

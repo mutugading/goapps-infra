@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Release deploy: write the planned prod tags, commit + push them to main, sync the prod
-# ArgoCD apps one by one in plan order, verify migrate results, smoke test.
+# ArgoCD apps one by one in plan order, verify each PreSync migrate result against the plan
+# right after its app syncs (before dependents roll), smoke test.
 # Run by release-production.yml job "deploy" (self-hosted production runner, environment
 # production, after the approval). Rerun-safe: an unchanged tree skips the commit, and a
 # sync of an already-synced app is a no-op.
 #
 # Env in:  MODE=release|sync-only, TAGS ("svc=tag ..."), APPS (prod apps in order),
-#          VERIFY ("job=version ..."), MANUAL_MIGRATE ("scripts/x-setup.sh ..."),
+#          VERIFY ("app:job=version ..." from the plan; DBs migrated by a prod PreSync hook),
+#          MANUAL_MIGRATE ("scripts/x-setup.sh ..." changed DBs without a prod hook: fallback),
 #          ARGOCD_AUTH_TOKEN (goes to argocd on stdin, never in argv),
 #          RUN_URL, PLAN_SHA, DISPATCHED_BY (commit trailers), GITHUB_STEP_SUMMARY.
 # The checkout must carry push credentials for main (the release App token).
@@ -37,7 +39,25 @@ fi
 DEPLOY_SHA="$(git rev-parse HEAD)"
 say "- deploy revision \`$DEPLOY_SHA\`"
 
-# 2. sync + wait each app in plan order; stop at the first failure (dependents untouched)
+# verify <app>: the PreSync hook log of every planned DB of <app> must say
+# `MIGRATE_RESULT ok version=<planned max>`. A failed hook already fails the sync; this
+# catches a wrong version, `skip` (DB ahead) or a missing line. Stops before dependents.
+verify() {
+  local kv job want res
+  for kv in ${VERIFY:-}; do
+    [ "${kv%%:*}" = "$1" ] || continue
+    kv="${kv#*:}" job="${kv%%=*}" want="${kv#*=}"
+    res="$(kubectl logs "job/$job" -n "$NS" 2>/dev/null | grep '^MIGRATE_RESULT' | tail -1 || true)"
+    case "$res" in
+      "MIGRATE_RESULT ok version=$want "*) say "- OK   $job: $res" ;;
+      "MIGRATE_RESULT skip "*) if [ "$MODE" = sync-only ]; then say "- OK   $job: $res"; else say "- FAIL $job: $res (later apps not synced)"; exit 1; fi ;;
+      *) say "- FAIL $job: expected ok version=$want, got '${res:-no MIGRATE_RESULT}' (later apps not synced)"; exit 1 ;;
+    esac
+  done
+}
+
+# 2. sync + wait each app in plan order, then verify its migrate hook; stop at the first
+#    failure (dependents untouched)
 POD="$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].metadata.name}')"
 [ -n "$POD" ] || { echo "no argocd-server pod" >&2; exit 1; }
 for app in $APPS; do
@@ -53,26 +73,17 @@ for app in $APPS; do
   else
     echo "::endgroup::"; say "- FAIL $app (later apps not synced)"; exit 1
   fi
+  verify "$app"
 done
 
-# 3. verify PreSync migrate results (only DBs whose hook runs on production)
-for kv in ${VERIFY:-}; do
-  job="${kv%%=*}" want="${kv#*=}"
-  res="$(kubectl logs "job/$job" -n "$NS" 2>/dev/null | grep '^MIGRATE_RESULT' | tail -1 || true)"
-  case "$res" in
-    "MIGRATE_RESULT ok version=$want "*) say "- OK   $job: $res" ;;
-    "MIGRATE_RESULT skip "*) if [ "$MODE" = sync-only ]; then say "- OK   $job: $res"; else say "- FAIL $job: $res"; exit 1; fi ;;
-    *) say "- FAIL $job: expected ok version=$want, got '${res:-no MIGRATE_RESULT}'"; exit 1 ;;
-  esac
-done
-
-# 4. smoke
+# 3. smoke
 if out="$(bash scripts/ci/smoke-test.sh "$NS" 2>&1)"; then rc=0; else rc=$?; fi
 echo "$out"; { echo '```'; echo "$out"; echo '```'; } >> "$SUM"
 [ "$rc" = 0 ] || exit "$rc"
 
+# a changed DB without a prod hook (plan warning): the release migrates nothing for it
 if [ -n "${MANUAL_MIGRATE:-}" ] && [ -n "${MANUAL_MIGRATE// /}" ]; then
   say ""
-  say "### ACTION: run the production migrations now (no PreSync hook on production yet)"
+  say "### ACTION: run these production migrations now (no PreSync hook on production for them)"
   for s in $MANUAL_MIGRATE; do say "- \`$s $NS migrate\`"; done
 fi

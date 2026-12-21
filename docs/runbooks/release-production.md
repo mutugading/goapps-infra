@@ -4,9 +4,9 @@ The only path that changes production: **Actions → Release production → Run 
 (`.github/workflows/release-production.yml`, logic in `scripts/release/{plan,deploy}.sh`).
 `Sync ArgoCD` is staging-only.
 
-> Status: P3 (2026-12). Production has **no PreSync migrate hook yet** (P4). Until P4 merges,
-> run the prod migrations by hand **after** the deploy job, as the summary tells you.
-> Full runbook (dirty DB, lock/deadline, rollback, new service) comes in P5.
+> Status: P4 (2026-12). finance_db, iam_db and ppc_db migrate on production as an ArgoCD
+> **PreSync hook** inside the app sync (same `base/components/migrate-hook` as staging). No manual
+> migrate step. Full runbook (dirty DB, lock/deadline, rollback, new service) comes in P5.
 
 ## Inputs
 
@@ -28,11 +28,23 @@ The only path that changes production: **Actions → Release production → Run 
    (trailers `Release-Run`, `Plan-Sha`, `Dispatched-By`) → sync each app in plan order
    (migrating services, then their dependents, then frontend), each `sync --revision <sha> --prune` + `wait`,
    stopping at the first failure → verify `MIGRATE_RESULT` (only DBs whose hook runs on production) → smoke.
-6. **P3 only:** if the summary shows "ACTION: run the production migrations now", run on the prod host:
-   `./scripts/finance-setup.sh goapps-production migrate` (and/or `iam`/`ppc`), then re-check the app.
+6. Migrations: the sync of `finance-service-production` / `iam-service-production` / `ppc-service-production`
+   first runs the PreSync Job `<svc>-migrate` (direct to `192.168.0.40:5432` as `<svc>_owner`,
+   `lock_timeout=10s`, `client_connection_check_interval=5s`, deadline 900s, no retry). Deploy then reads
+   `kubectl logs job/<svc>-migrate -n goapps-production | grep MIGRATE_RESULT` and requires
+   `ok version=<planned max>`. Anything else (`skip` in mode release, other version, `dirty=`, `error=`,
+   no line) fails the job **before** the dependents (worker, frontend) sync, and opens/comments a
+   `ci-failure` issue. A hook that exits non-zero already fails the sync itself; old pods keep serving.
+   The hook log is kept 1 day (`ttlSecondsAfterFinished`).
+7. Only if the summary shows "ACTION: run these production migrations now": a changed DB has no prod hook
+   (not the case for finance/iam/ppc). Run the listed `scripts/<svc>-setup.sh goapps-production migrate`.
 
 ## Failure / rerun
 
+- Hook failed (`MIGRATE_RESULT error=...` / `dirty=...`): read the hook log (command above), fix the cause.
+  `dirty=<V>`: the file `<V>` failed half-way; check `SELECT version, dirty FROM schema_migrations_<svc>` via
+  the tunnel, repair by hand, then `migrate force <V-1>` (one-off Job from `overlays/production/jobs`) and
+  re-run the release. ArgoCD retry is `limit: 1` on these apps: a dirty DB is never fixed by a retry.
 - Plan blocked: fix the cause (register the migration dir in `services/registry.yaml`, add `oracle_signoff`,
   wait for a SHA staging tag) and run again. Nothing was changed.
 - Deploy failed after the commit: **Re-run failed jobs**. The commit is skipped (tags already on `main`) and the

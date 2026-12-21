@@ -20,7 +20,7 @@ spec:
   syncPolicy:
     # No automated sync for production - manual approval required
     retry:
-      limit: 5
+      limit: 1  # failed PreSync migrate = dirty DB; a retry cannot fix it (runbook)
       backoff:
         duration: 10s
         factor: 2

@@ -2,6 +2,10 @@
 # IAM Setup Script — runs migration + seed for a given namespace.
 # Automatically uses the same image tag as the running iam-service deployment.
 #
+# Since release P4 a normal release migrates staging AND production through the ArgoCD
+# PreSync hook (services/registry.yaml hook_envs): do NOT run `migrate` here for a release.
+# Kept for seed, backfill and emergency/manual migrations (docs/runbooks/release-production.md).
+#
 # Usage:
 #   ./scripts/iam-setup.sh <namespace> [action]
 #
