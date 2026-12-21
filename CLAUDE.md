@@ -206,9 +206,9 @@ argocd app rollback <app-name>
 ./scripts/install-argocd.sh         # ArgoCD + Image Updater
 ./scripts/install-image-updater.sh  # ArgoCD Image Updater standalone
 ./scripts/install-runner.sh         # GitHub Actions self-hosted runner
-./scripts/finance-setup.sh          # Finance service initial setup
-./scripts/iam-setup.sh              # IAM service initial setup
-./scripts/ppc-setup.sh              # PPC service initial setup (see below)
+./scripts/finance-setup.sh          # Finance: seed/backfill/emergency only (migrations = PreSync hook, §11)
+./scripts/iam-setup.sh              # IAM: seed/backfill/emergency only (idem)
+./scripts/ppc-setup.sh              # PPC: seed/backfill/emergency only (see below)
 ./scripts/validate-manifests.sh     # Validate all manifests
 ./scripts/fix-staging.sh            # Fix staging environment issues
 ./scripts/fix-production.sh         # Fix production environment issues
@@ -228,7 +228,7 @@ PPC owns a dedicated `ppc_db` database. On the VPS the databases (`iam_db`, `fin
 ./scripts/ppc-setup.sh goapps-staging all        # createdb + migrate + seed
 ```
 
-**Production: `createdb` + `migrate` only — never `seed`.** Full procedure in `docs/runbooks/ppc-service-deployment.md`.
+**Production: migrations run as an ArgoCD PreSync hook inside the Release production workflow (§11), not by hand. Never `seed` on production.** `*-setup.sh migrate` is only a manual fallback. Procedure: `docs/runbooks/release-production.md` (+ `ppc-service-deployment.md`).
 
 Job `component=` labels are `createdb`, `migration`, `seeder` (not `migrate`/`seed`); `ppc-setup.sh` passes them explicitly. `iam-setup.sh` derives them from the job name and therefore matches nothing — masked by `|| true`, so it silently waits out its 60s timeout. Known, unfixed.
 
@@ -936,12 +936,23 @@ Triggered on: push to `main`/`develop`, PRs to `main`.
 | `lint` | `yamllint` with `.yamllint.yml` config (non-blocking currently) |
 | `security` | Trivy config scan for CRITICAL/HIGH issues (non-blocking currently) |
 
-### ArgoCD Sync Pipeline (`.github/workflows/sync-argocd.yml`)
+### Release production (`.github/workflows/release-production.yml`) -- the ONLY path to prod
+
+Actions -> **Release production** -> Run workflow (`mode: release|sync-only`, `dry_run`, `oracle_signoff`). Plan job
+(promote staging tags, migrations per DB, blockers) -> Deploy job waits for **1 approval** (`production` env) ->
+bot commit `chore(prod): release` to `main` -> apps sync one by one in plan order -> verify `MIGRATE_RESULT` -> smoke.
+Full runbook (failed/dirty migration, lock, rollback, Oracle sign-off, new service): `docs/runbooks/release-production.md`.
+
+- **Registry**: `services/registry.yaml` is the source of truth (apps, health, DBs, `hook_envs`, executor). Validated by `scripts/ci/check-registry.sh`; backend CI fails a service with migrations that is not in it.
+- **Migration hooks**: `services/<svc>/base/hooks/` + `base/components/migrate-hook` = ArgoCD PreSync Job (`<svc>-migrate`, logs `MIGRATE_RESULT ok|skip|dirty=|error=`). Runs on staging auto-sync and on prod release. Failing hook = sync fails, old pods keep serving. No automatic `down`; schema changes follow expand/contract.
+- New workflows on self-hosted runners must be added to runner group `goapps-vps` `selected_workflows`.
+
+### ArgoCD Sync Pipeline (`.github/workflows/sync-argocd.yml`) -- staging only
 
 Triggered on: push to `main` (paths: `base/**`, `overlays/**`, `services/**`, `argocd/**`) or manual dispatch.
 
 - **Staging**: Automatic on push. Runs on self-hosted runner (`staging` label). Syncs `finance-service-staging`, `frontend-staging`, `iam-service-staging`. Waits for healthy (600s timeout).
-- **Production**: Manual dispatch only (choose `production` or `all`). Runs on self-hosted runner (`production` label). Requires `sync-staging` to succeed first when using `all`.
+- **Production**: removed from this workflow; use Release production above.
 
 Authentication: Uses `ARGOCD_AUTH_TOKEN` secrets (`ARGOCD_TOKEN_STAGING`, `ARGOCD_TOKEN_PRODUCTION`). ArgoCD CLI runs inside the ArgoCD server pod via `kubectl exec`.
 
@@ -1156,6 +1167,8 @@ Commit format: `<type>(<scope>): <description>`
 ## 15. Adding a New Service
 
 Follow these steps in order:
+
+> A service with a database also needs a `services/registry.yaml` entry and a `base/hooks/` migrate hook (runbook "Adding a new service").
 
 ### Step 1: Create Directory Structure
 
