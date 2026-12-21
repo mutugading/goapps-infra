@@ -443,13 +443,12 @@ kubectl run test-net --rm -it --image=busybox -- /bin/sh -c \
 
 ## Promote ke Production
 
-Image Updater hanya aktif di staging. Tag production berubah hanya lewat PR promote:
+Image Updater hanya aktif di staging. Production hanya berubah lewat workflow
+**Actions → "Release production"** (satu approval di environment `production`); langkah lengkap di
+[runbooks/release-production.md](runbooks/release-production.md).
 
 ```bash
-./scripts/promote-production.sh --dry-run   # tabel prod -> staging + daftar commit
-./scripts/promote-production.sh             # tulis newTag staging ke overlays/production
-git switch -c promote/prod-$(date +%Y%m%d) && git commit -am "chore(prod): promote staging tags"
-# push, PR, merge, lalu jalankan workflow "Sync ArgoCD" dengan environment=production
+./scripts/promote-production.sh --dry-run   # preview lokal: tabel prod -> staging + daftar commit
 ```
 
-Semua 7 service dipromosikan sekaligus; review diff PR sebagai approval tunggal.
+`Sync ArgoCD` sekarang hanya untuk staging (jalur production-nya dihapus).

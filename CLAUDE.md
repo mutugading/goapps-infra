@@ -444,7 +444,8 @@ goapps-infra/
 └── .github/
     ├── workflows/
     │   ├── ci.yml                     # Validate manifests + yamllint + Trivy scan
-    │   ├── sync-argocd.yml            # Auto-sync staging, manual production
+    │   ├── sync-argocd.yml            # Sync staging (push/dispatch); no production path
+    │   ├── release-production.yml     # The only prod path: plan -> 1 approval -> tags+sync+smoke
     │   └── health-check.yml           # Every 6 hours: nodes, pods, PVCs, backups
     ├── actions/
     │   └── install-argocd-cli/        # Reusable action for ArgoCD CLI
