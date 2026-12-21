@@ -4,9 +4,9 @@ The only path that changes production: **Actions → Release production → Run 
 (`.github/workflows/release-production.yml`, logic in `scripts/release/{plan,deploy}.sh`).
 `Sync ArgoCD` is staging-only.
 
-> Status: P4 (2026-12). finance_db, iam_db and ppc_db migrate on production as an ArgoCD
-> **PreSync hook** inside the app sync (same `base/components/migrate-hook` as staging). No manual
-> migrate step. Full runbook (dirty DB, lock/deadline, rollback, new service) comes in P5.
+> Status: live since 2026-12-21 (first release run 50743266798). finance_db, iam_db and ppc_db migrate on
+> production as an ArgoCD **PreSync hook** inside the app sync (same `base/components/migrate-hook` as
+> staging). No manual migrate step. `scripts/*-setup.sh` is only for seed/backfill/emergencies.
 
 ## Inputs
 
@@ -50,6 +50,78 @@ The only path that changes production: **Actions → Release production → Run 
 - Deploy failed after the commit: **Re-run failed jobs**. The commit is skipped (tags already on `main`) and the
   sync resumes. Or run `mode: sync-only`.
 - Push rejected 3×: check the App is installed on goapps-infra and is in the `Main Branch Protection` bypass list.
+
+## Dry-run
+
+`dry_run: true` runs only **Plan** (no approval, no deploy, no commit): prints PROD -> STAGING, commits,
+migrations per DB, blockers, and renders + kubeconform-checks the prod overlays with the planned tags. Do it
+before every release that carries migrations or Oracle files.
+
+## Failed / dirty migration
+
+1. Read the hook log: `kubectl logs job/<svc>-migrate -n goapps-production | grep -E 'MIGRATE_RESULT|error'`
+   (kept 1 day). Old pods keep serving: nothing is broken for users yet.
+2. `error=lock`/timeout (see next section) -> retry. `error=up` or `dirty=<V>` -> the file `<V>` failed half-way
+   (each file is one transaction, but check `SELECT version, dirty FROM schema_migrations_<svc>` via the
+   tunnel as `<svc>_ro`/DBA).
+3. Inspect what was applied, repair by hand if needed (DBA), then `migrate force <V-1>` through a one-off Job
+   from `services/<svc>/overlays/production/jobs` with a `command` override. **Never** `force <V>` over a
+   half-applied file.
+4. **Fix forward**: merge a corrected migration with a NEW newer timestamp (never edit a merged file), let it
+   reach staging, then run a new release. Retry is `limit: 1`: a dirty DB is never fixed by retrying.
+
+## Lock / timeout
+
+`MIGRATE_RESULT error=...lock timeout` = another session holds `pg_advisory_lock` (a concurrent hook, a manual
+`migrate`, or an orphan backend). The hook sets `lock_timeout=10s` and `client_connection_check_interval=5s`,
+so a killed pod's backend dies within seconds. If it persists, the DBA checks `pg_stat_activity`
+(`application_name`/`state`, `pg_locks` advisory) and `pg_terminate_backend(<pid>)` on the stuck session, then
+re-run the failed Deploy job. Deadline kill (exit 137, 900s) leaves `dirty=t`: treat as a dirty migration.
+
+## Migration OK but the rollout fails
+
+The DB is already ahead (expand/contract keeps it compatible with the old image). Do not roll the DB back.
+Check `kubectl rollout status` / pod events for the failing Deployment, fix forward with a new release, or
+roll the app back (next section). Re-running the release is idempotent: the hook reports `skip` (DB at
+version), then the app syncs.
+
+## Rollback
+
+- App: `argocd app rollback <app>-production <history-id>` (or revert the `chore(prod): release` commit on
+  `main` via PR and run `mode: sync-only`). The PreSync hook runs again and logs `skip` (DB ahead of the old
+  image): this is expected and exit 0.
+- DB: **never an automatic `down`.** Migrations are expand/contract, so the old image works on the new schema.
+  A real schema revert is a new forward migration, reviewed like any other.
+- A revert-only commit by hand is not needed for an emergency: rollback first, then fix git.
+
+## Oracle sign-off
+
+Plan blocks when `services/finance/deploy/oracle-dba/*` changed. The DBA runs the scripts out of band on
+Oracle ERP (nothing in this repo or workflow touches Oracle); pass the ticket or evidence URL as
+`oracle_signoff`. Do not run Oracle DDL yourself.
+
+## Adding a new service
+
+1. `services/registry.yaml` entry (`source_dir`, `databases`, `apps`, `deployment`, `health`). Use
+   `deployed: false` until it ships. The backend CI job "Infra registry check" fails a PR that adds
+   `services/<x>/migrations` without an entry here.
+2. `services/<svc>/base/hooks/` (migrate Job + `base/components/migrate-hook`), overlays for staging and
+   production, `hook_envs: [staging, production]` in the registry. `scripts/ci/check-registry.sh` validates it.
+3. ArgoCD Applications in `argocd/apps/{staging,production}/` and `kubectl apply -f` them by hand
+   (Applications are not GitOps-managed).
+4. New workflow on the self-hosted runners? Add it to the runner group (lesson 1).
+5. Payroll: stays `deployed: false` until infra#163 converts `payroll-migrate` to the hook layout (open).
+
+## Lessons from the first release (2026-12-21)
+
+1. The org runner group `goapps-vps` (id 3) is `restricted_to_workflows`. Every new workflow that uses the
+   self-hosted runners must be added to `selected_workflows` (`@refs/heads/main`), otherwise the job waits
+   forever while runners sit idle. An already-queued job is not picked up after the change: cancel and re-run.
+2. Apps sync one by one in plan order (~6 min for 6 apps); a failing app stops the apps after it.
+3. Applying the prod Application `retry.limit: 1` needs a manual
+   `kubectl apply -f argocd/apps/production/{finance,iam,ppc}-service.yaml` (Applications are not GitOps-managed).
+4. `ARGOCD_TOKEN_PRODUCTION` is still an org secret (see TODO below).
+5. Idea, not implemented: sync independent apps without migrations in parallel.
 
 ## Setup (done 2026-12-21) and TODO
 
