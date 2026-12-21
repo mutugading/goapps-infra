@@ -85,7 +85,7 @@ run_job() {
 
 case "$ACTION" in
   migrate)
-    run_job "finance-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "finance-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     ;;
   seed)
     run_job "finance-seed" "$BASE_DIR/seed-job.yaml" "seeder"
@@ -94,7 +94,7 @@ case "$ACTION" in
     run_job "finance-backfill-mb-validate" "$BASE_DIR/backfill-mb-validate-job.yaml" "backfill" "600s"
     ;;
   all)
-    run_job "finance-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "finance-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     run_job "finance-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   *)

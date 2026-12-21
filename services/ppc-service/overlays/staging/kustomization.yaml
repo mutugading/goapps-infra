@@ -3,7 +3,9 @@ kind: Kustomization
 namespace: goapps-staging
 resources:
 - ../../base
+- ../../base/hooks
 patches:
+- path: jobs/patches/ppc-migrate.yaml
 - path: patches/env-database.yaml
 - path: patches/replicas.yaml
 - path: patches/resources.yaml
