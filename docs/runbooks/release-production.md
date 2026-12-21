@@ -135,5 +135,67 @@ Oracle ERP (nothing in this repo or workflow touches Oracle); pass the ticket or
 - GitHub App `goapps-release-bot` (App ID 6320976, Contents RW, installed on goapps-infra only), env
   variable `RELEASE_APP_ID` + env secret `RELEASE_APP_PRIVATE_KEY` on `production`, bypass "always" in
   ruleset 17202732. `production`: reviewer ilramdhan, self-review allowed, wait 5 min, branch `main` only.
-- **TODO:** `ARGOCD_TOKEN_PRODUCTION` is still an **organization** secret. Create a new ArgoCD token, store it as a
-  `production` **environment** secret with the same name, then delete the org secret.
+- `ARGOCD_TOKEN_*`: replace the admin tokens with the least-privilege `ci` account, see "ArgoCD CI token" below.
+
+## ArgoCD CI token
+
+Account `ci` (apiKey only, no login) with `role:ci`: `applications get` + `sync` on `goapps/*-staging` and
+`goapps/*-production` only (covers `app get --hard-refresh`, `app sync`, `app wait`). Defined in
+`scripts/argocd-values.yaml`, applied by `scripts/install-argocd.sh` (`-f`). Only `argocd-cm` (`accounts.ci`)
+and `argocd-rbac-cm` change; the upgrade restarts the ArgoCD pods briefly (cm checksum), apps keep running.
+Do **production first**, then staging. `<env>` = `production` | `staging`, `<alias>` = the ssh alias of that server.
+
+**a) On the server** (dry-run first, then apply):
+
+```bash
+cd ~/goapps-infra && git pull
+helm repo add argo https://argoproj.github.io/argo-helm 2>/dev/null; helm repo update argo
+helm diff upgrade argocd argo/argo-cd -n argocd --version 7.7.5 -f scripts/argocd-values.yaml \
+  --set 'configs.params.server\.insecure=true' --set 'server.extraArgs[0]=--rootpath=/argocd' \
+  || helm template argocd argo/argo-cd -n argocd --version 7.7.5 -f scripts/argocd-values.yaml \
+  --set 'configs.params.server\.insecure=true' --set 'server.extraArgs[0]=--rootpath=/argocd' | kubectl diff -f -
+```
+
+Expect only `accounts.ci`, `policy.csv` (and pod cm checksums). Then:
+
+```bash
+./scripts/install-argocd.sh
+```
+
+**b) Generate the token into a 0600 file** (admin password is read silently, nothing in argv):
+
+```bash
+umask 077; read -rs ARGOCD_ADMIN_PW; echo
+POD=$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].metadata.name}')
+printf '%s\n' "$ARGOCD_ADMIN_PW" | kubectl exec -i -n argocd "$POD" -- sh -c '
+  read -r PW; S="--server localhost:8080 --plaintext"
+  argocd login localhost:8080 --plaintext --username admin --password "$PW" >/dev/null &&
+  argocd account generate-token --account ci --id gha-<env>-$(date +%F) $S' > ~/.argocd-<env>-token
+unset ARGOCD_ADMIN_PW; wc -c ~/.argocd-<env>-token   # non-empty
+```
+
+**c) From the Mac** (environments `production` and `staging` both exist):
+
+```bash
+ssh <alias> 'cat ~/.argocd-production-token && rm ~/.argocd-production-token' | tr -d '\r\n' \
+  | gh secret set ARGOCD_TOKEN_PRODUCTION -R mutugading/goapps-infra --env production
+ssh <alias> 'cat ~/.argocd-staging-token && rm ~/.argocd-staging-token' | tr -d '\r\n' \
+  | gh secret set ARGOCD_TOKEN_STAGING -R mutugading/goapps-infra --env staging
+```
+
+An environment secret overrides the org secret of the same name.
+
+**d) Verify, then clean up.** Verify: run `Sync ArgoCD` (staging; uses the `staging` env secret), and for production a
+`release-production` run (approval gate; a real release is the only test that syncs prod). Only after both are green:
+
+```bash
+# on each server, inside the argocd-server pod after an admin login: list + delete the old admin tokens
+argocd account get --account admin --server localhost:8080 --plaintext      # token ids
+argocd account delete-token --account admin <id> --server localhost:8080 --plaintext
+# on the Mac: drop the org secrets, plus the unused ARGOCD_PASSWORD_* / ARGOCD_SERVER_* (no workflow uses them)
+gh secret list --org mutugading | grep ARGOCD
+gh secret delete ARGOCD_TOKEN_PRODUCTION --org mutugading   # repeat for _STAGING, ARGOCD_PASSWORD_*, ARGOCD_SERVER_*
+```
+
+**Rollback:** set the env secret back to an admin token (`argocd account generate-token` as admin) with the same
+`gh secret set ... --env <env>`; the `ci` account can stay.

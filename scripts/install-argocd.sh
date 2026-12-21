@@ -29,6 +29,7 @@ helm upgrade --install argocd argo/argo-cd \
     -n argocd \
     --create-namespace \
     --version ${ARGOCD_VERSION} \
+    -f "${SCRIPT_DIR}/argocd-values.yaml" \
     --set configs.params."server\.insecure"=true \
     --set server.extraArgs[0]="--rootpath=/argocd" \
     --wait --timeout 5m
