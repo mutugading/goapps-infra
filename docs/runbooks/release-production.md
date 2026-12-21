@@ -122,6 +122,13 @@ Oracle ERP (nothing in this repo or workflow touches Oracle); pass the ticket or
    `kubectl apply -f argocd/apps/production/{finance,iam,ppc}-service.yaml` (Applications are not GitOps-managed).
 4. `ARGOCD_TOKEN_PRODUCTION` is still an org secret (see TODO below).
 5. Idea, not implemented: sync independent apps without migrations in parallel.
+6. App OutOfSync with only `Job/<svc>-migrate` listed = a migrate Job created OUTSIDE ArgoCD (`scripts/<svc>-setup.sh`
+   or `kubectl apply -k .../jobs`) without the `argocd.argoproj.io/hook` annotation. ArgoCD compares hook Jobs only
+   while they carry that annotation; a same-name Job without it is an extraneous resource of the app (ArgoCD
+   2.13 `controller/state.go`: hooks are skipped by `isHook(live)`). Fixed by keeping `hook: PreSync` in
+   `base/hooks/migrate-job.yaml` (manual path too). Clear an existing one without re-running a migration:
+   check it is finished and un-annotated, then `kubectl -n goapps-production delete job <svc>-migrate` and refresh
+   the app. The next release recreates the hook Job anyway (BeforeHookCreation).
 
 ## Setup (done 2026-12-21) and TODO
 

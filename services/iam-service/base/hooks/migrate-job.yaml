@@ -18,6 +18,11 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: iam-migrate
+  annotations:
+    # Also on the manual path (overlays/<env>/jobs, scripts/iam-setup.sh): a Job with this name
+    # WITHOUT the hook annotation is compared by ArgoCD as an extraneous resource of the app
+    # (same name as the hook) -> app OutOfSync. With it, ArgoCD ignores the live Job.
+    argocd.argoproj.io/hook: PreSync
   labels:
     app: iam-service
     component: migration
