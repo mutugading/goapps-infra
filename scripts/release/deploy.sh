@@ -21,8 +21,10 @@ say() { echo "$*"; echo "$*" >> "$SUM"; }
 echo "## Deploy ($MODE)" >> "$SUM"
 
 # 1. tags -> main (release only)
-if [ "$MODE" = release ]; then
-  [ -n "${TAGS:-}" ] || { echo "MODE=release but no TAGS from the plan" >&2; exit 1; }
+if [ "$MODE" = release ] && [ -z "${TAGS:-}" ]; then
+  # force=true with nothing to promote: the plan sends no tags; re-sync prod as it is on main
+  say "- no tag changes (force): nothing to commit, re-syncing main"
+elif [ "$MODE" = release ]; then
   for i in 1 2 3; do
     git fetch -q origin main && git reset -q --hard origin/main
     PROMOTE_TAGS="$TAGS" bash scripts/promote-production.sh
