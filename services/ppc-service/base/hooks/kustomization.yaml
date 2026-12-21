@@ -1,6 +1,7 @@
 # ArgoCD PreSync migrate hook. Included by the app overlays of the envs in
 # services/registry.yaml hook_envs; overlays/<env>/jobs reference migrate-job.yaml
-# directly (manual *-setup.sh path, no hook annotations / hardening).
+# directly (manual *-setup.sh path: no hardening; it keeps only the hook annotation from
+# migrate-job.yaml so ArgoCD ignores a manually created Job instead of marking the app OutOfSync).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
