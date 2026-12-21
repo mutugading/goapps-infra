@@ -1,0 +1,18 @@
+# Helm values for scripts/install-argocd.sh (chart argo/argo-cd 7.7.5).
+# Everything else stays at chart defaults; server.insecure + --rootpath are passed as
+# flags by the script (kept there so this file only holds the CI account).
+configs:
+  cm:
+    # CI service account: API key only, no UI/CLI login.
+    accounts.ci: apiKey
+  rbac:
+    # policy.default stays at the chart default (empty = no access for non-admin).
+    # role:ci = exactly what CI runs: `app get --hard-refresh`, `app sync`, `app wait`.
+    # Each cluster only holds its own env's apps; the name globs also keep a leaked
+    # staging token away from anything not named *-staging/*-production.
+    policy.csv: |
+      p, role:ci, applications, get, goapps/*-staging, allow
+      p, role:ci, applications, sync, goapps/*-staging, allow
+      p, role:ci, applications, get, goapps/*-production, allow
+      p, role:ci, applications, sync, goapps/*-production, allow
+      g, ci, role:ci

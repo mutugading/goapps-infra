@@ -123,7 +123,6 @@ jobs:
           PLAN_SHA: ${{ needs.plan.outputs.plan_sha }}
           DISPATCHED_BY: ${{ github.actor }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          # TODO(runbook): move to a production environment secret (still an org secret)
           ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
         run: |
           git config user.name 'goapps-release-bot[bot]'
