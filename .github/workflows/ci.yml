@@ -70,6 +70,10 @@ jobs:
           done
           echo "✅ All service manifests are valid"
 
+      # services/registry.yaml vs argocd/apps, overlays, migrate Jobs, maxUnavailable
+      - name: Validate service registry
+        run: bash scripts/ci/check-registry.sh
+
   db-guard:
     name: DB Overlay Guard
     runs-on: ubuntu-latest
