@@ -141,7 +141,7 @@ Oracle ERP (nothing in this repo or workflow touches Oracle); pass the ticket or
 
 Account `ci` (apiKey only, no login) with `role:ci`: `applications get` + `sync` on `goapps/*-staging` and
 `goapps/*-production` only (covers `app get --hard-refresh`, `app sync`, `app wait`). Defined in
-`scripts/argocd-values.yaml`, applied by `scripts/install-argocd.sh` (`-f`). Only `argocd-cm` (`accounts.ci`)
+`scripts/argocd-values.yaml`, applied by `scripts/install-argocd.sh` (`-f` common + per-env `argocd-values-<env>.yaml`; `ENVIRONMENT=production|staging` is required). Only `argocd-cm` (`accounts.ci`)
 and `argocd-rbac-cm` change; the upgrade restarts the ArgoCD pods briefly (cm checksum), apps keep running.
 Do **production first**, then staging. `<env>` = `production` | `staging`, `<alias>` = the ssh alias of that server.
 
@@ -150,16 +150,18 @@ Do **production first**, then staging. `<env>` = `production` | `staging`, `<ali
 ```bash
 cd ~/goapps-infra && git pull
 helm repo add argo https://argoproj.github.io/argo-helm 2>/dev/null; helm repo update argo
-helm diff upgrade argocd argo/argo-cd -n argocd --version 7.7.5 -f scripts/argocd-values.yaml \
-  --set 'configs.params.server\.insecure=true' --set 'server.extraArgs[0]=--rootpath=/argocd' \
-  || helm template argocd argo/argo-cd -n argocd --version 7.7.5 -f scripts/argocd-values.yaml \
-  --set 'configs.params.server\.insecure=true' --set 'server.extraArgs[0]=--rootpath=/argocd' | kubectl diff -f -
+export ENVIRONMENT=production   # or staging, on the staging server
+helm template argocd argo/argo-cd -n argocd --version 7.7.5 \
+  -f scripts/argocd-values.yaml -f scripts/argocd-values-${ENVIRONMENT}.yaml | kubectl diff -f -
 ```
 
-Expect only `accounts.ci`, `policy.csv` (and pod cm checksums). Then:
+Expect only: `argocd-cm` `accounts.ci`, `argocd-rbac-cm` `policy.csv`, `checksum/*` pod annotations and the
+`argocd-redis-secret-init` helm-hook Job. **STOP** if the diff shows anything else (especially `url`,
+`server.rootpath`, `server.insecure` or Deployment args): do not run the script, fix the values files first.
+Then:
 
 ```bash
-./scripts/install-argocd.sh
+ENVIRONMENT=<env> ./scripts/install-argocd.sh
 ```
 
 **b) Generate the token into a 0600 file** (admin password is read silently, nothing in argv):

@@ -18,7 +18,11 @@ NC='\033[0m'
 
 # Configuration
 ARGOCD_VERSION="7.7.5"
-ENVIRONMENT="${ENVIRONMENT:-staging}"
+ENVIRONMENT="${ENVIRONMENT:-}"
+case "${ENVIRONMENT}" in
+    production|staging) ;;
+    *) echo "ERROR: set ENVIRONMENT=production|staging explicitly (e.g. ENVIRONMENT=production $0)" >&2; exit 1 ;;
+esac
 
 # =============================================================================
 # Step 1: Install ArgoCD via Helm
@@ -30,8 +34,7 @@ helm upgrade --install argocd argo/argo-cd \
     --create-namespace \
     --version ${ARGOCD_VERSION} \
     -f "${SCRIPT_DIR}/argocd-values.yaml" \
-    --set configs.params."server\.insecure"=true \
-    --set server.extraArgs[0]="--rootpath=/argocd" \
+    -f "${SCRIPT_DIR}/argocd-values-${ENVIRONMENT}.yaml" \
     --wait --timeout 5m
 
 echo -e "${GREEN}ArgoCD installed!${NC}"
