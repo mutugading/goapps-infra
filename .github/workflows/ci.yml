@@ -74,6 +74,12 @@ jobs:
       - name: Validate service registry
         run: bash scripts/ci/check-registry.sh
 
+      - name: No pull_request workflow on self-hosted runners
+        run: bash scripts/ci/check-workflows.sh
+
+      - name: Release plan self-check
+        run: bash scripts/release/plan_test.sh
+
   db-guard:
     name: DB Overlay Guard
     runs-on: ubuntu-latest

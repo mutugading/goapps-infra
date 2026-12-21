@@ -1,0 +1,150 @@
+# Release production: the ONE path that changes and syncs production.
+#   plan    (ubuntu-latest, read-only): PROD -> STAGING table, commits, migrations, blockers
+#   deploy  (production runner, environment production = one approval): App token ->
+#           commit prod tags to main -> sync apps in order -> verify -> smoke
+#   notify-failure: ci-failure issue
+# Logic lives in scripts/release/{plan,deploy}.sh; runbook: docs/runbooks/release-production.md
+name: Release production
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'release = promote staging tags + sync; sync-only = re-sync prod as it is on main'
+        type: choice
+        options: [release, sync-only]
+        default: release
+      oracle_signoff:
+        description: 'DBA ticket (ABC-123) or https:// evidence; required only if Oracle files changed'
+        type: string
+        required: false
+      force:
+        description: 'mode=release: sync even when no tag changed'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'plan only (no approval, no deploy)'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: release-production
+  cancel-in-progress: false  # never cancel a running migrate/sync
+
+jobs:
+  plan:
+    name: Plan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      proceed: ${{ steps.plan.outputs.proceed }}
+      tags: ${{ steps.plan.outputs.tags }}
+      apps: ${{ steps.plan.outputs.apps }}
+      verify: ${{ steps.plan.outputs.verify }}
+      manual_migrate: ${{ steps.plan.outputs.manual_migrate }}
+      plan_sha: ${{ steps.plan.outputs.plan_sha }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Plan
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}  # read-only; source repos are public
+          MODE: ${{ inputs.mode }}
+          FORCE: ${{ inputs.force }}
+          ORACLE_SIGNOFF: ${{ inputs.oracle_signoff }}
+        run: |
+          echo "plan_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          bash scripts/release/plan.sh
+
+      - name: Setup Kustomize
+        uses: imranismail/setup-kustomize@53f941b41dca13ed61874bbc6b4b6e1562877530 # v3.0.0
+        with:
+          kustomize-version: "5.3.0"
+
+      - name: Install kubeconform (checksum verified)
+        run: bash scripts/ci/install-kubeconform.sh
+
+      # The release commit bypasses the PR checks, so render + validate the prod overlays
+      # with the planned tags here (workspace only; nothing is pushed from this job).
+      - name: Render production overlays with the planned tags
+        env:
+          TAGS: ${{ steps.plan.outputs.tags }}
+        run: |
+          [ -z "$TAGS" ] || PROMOTE_TAGS="$TAGS" bash scripts/promote-production.sh >/dev/null
+          git diff --stat
+          CRDS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
+          for d in services/*/overlays/production; do
+            kustomize build "$d" | kubeconform -strict -summary -ignore-missing-schemas -kubernetes-version 1.34.0 \
+              -schema-location default -schema-location "$CRDS" || { echo "::error::$d does not render/validate"; exit 1; }
+          done
+
+  deploy:
+    name: Deploy
+    needs: plan
+    if: needs.plan.outputs.proceed == 'true' && !inputs.dry_run
+    runs-on: [self-hosted, production, goapps-runner]
+    environment: production  # the one approval; also holds the App key
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - name: Release App token (goapps-infra, contents:write, 1h)
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_ID }}  # the App ID is accepted as client-id
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: mutugading
+          repositories: goapps-infra
+          permission-contents: write
+
+      - name: Checkout main (App token, for the push)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+          persist-credentials: true  # deploy.sh pushes; removed by the post step
+
+      - name: Deploy
+        env:
+          MODE: ${{ inputs.mode }}
+          TAGS: ${{ needs.plan.outputs.tags }}
+          APPS: ${{ needs.plan.outputs.apps }}
+          VERIFY: ${{ needs.plan.outputs.verify }}
+          MANUAL_MIGRATE: ${{ needs.plan.outputs.manual_migrate }}
+          PLAN_SHA: ${{ needs.plan.outputs.plan_sha }}
+          DISPATCHED_BY: ${{ github.actor }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          # TODO(runbook): move to a production environment secret (still an org secret)
+          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
+        run: |
+          git config user.name 'goapps-release-bot[bot]'
+          git config user.email '371682836+goapps-release-bot[bot]@users.noreply.github.com'
+          bash scripts/release/deploy.sh
+
+  notify-failure:
+    name: Notify failure
+    if: failure()
+    needs: [plan, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          WF: ${{ github.workflow }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+        run: |
+          title="CI failing on main: $WF"
+          n=$(gh issue list -R "$REPO" --state open --label ci-failure --search "in:title \"$title\"" --json number -q '.[0].number')
+          body="Run: $URL (commit ${SHA:0:7})"
+          if [ -n "$n" ]; then gh issue comment "$n" -R "$REPO" --body "$body"; else gh issue create -R "$REPO" --title "$title" --label ci-failure --body "$body"; fi
