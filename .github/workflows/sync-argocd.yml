@@ -1,6 +1,7 @@
-# ArgoCD Sync Workflow
-# Uses ARGOCD_AUTH_TOKEN for headless authentication
-# Requires: ARGOCD_TOKEN_STAGING and ARGOCD_TOKEN_PRODUCTION secrets
+# ArgoCD Sync Workflow -- STAGING only.
+# Production is synced only by release-production.yml (Actions -> "Release production";
+# mode=sync-only re-syncs prod without changing tags). One path to prod.
+# Requires: ARGOCD_TOKEN_STAGING secret
 name: Sync ArgoCD
 
 on:
@@ -12,16 +13,6 @@ on:
       - 'services/**'
       - 'argocd/**'
   workflow_dispatch:
-    inputs:
-      environment:
-        description: 'Environment to sync'
-        required: true
-        default: 'staging'
-        type: choice
-        options:
-          - staging
-          - production
-          - all
 
 permissions:
   contents: read
@@ -29,19 +20,20 @@ permissions:
 # Only the latest sync per target matters; older queued/running ones are cancelled
 # so rapid merges don't pile up on the single self-hosted runner per VPS.
 concurrency:
-  group: sync-argocd-${{ github.event.inputs.environment || 'staging' }}
+  group: sync-argocd-staging
   cancel-in-progress: true
 
 jobs:
   sync-staging:
     name: Sync Staging
     runs-on: [self-hosted, staging, goapps-runner]
-    if: github.event_name == 'push' || github.event.inputs.environment == 'staging' || github.event.inputs.environment == 'all'
     environment: staging
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Get ArgoCD Pod and app list
         id: argocd
@@ -101,132 +93,10 @@ jobs:
       - name: Smoke test
         run: bash scripts/ci/smoke-test.sh goapps-staging
 
-  sync-production:
-    name: Sync Production
-    runs-on: [self-hosted, production, goapps-runner]
-    if: github.event.inputs.environment == 'all'
-    environment: production
-    needs: [sync-staging]
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Get ArgoCD Pod
-        id: argocd
-        run: |
-          ARGOCD_POD=$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].metadata.name}')
-          echo "pod=$ARGOCD_POD" >> $GITHUB_OUTPUT
-
-      - name: Sync Applications
-        env:
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
-        run: |
-          echo "Syncing production applications..."
-          ARGOCD_POD="${{ steps.argocd.outputs.pod }}"
-
-          kubectl exec -n argocd $ARGOCD_POD -- sh -c "
-            export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
-            argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync ppc-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-cost-worker-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-cost-orchestrator-production --server localhost:8080 --plaintext --prune
-            argocd app sync frontend-production --server localhost:8080 --plaintext --prune
-            # mutugading-web-production is added at cutover (DNS still on old WordPress)
-          "
-          echo "Production sync triggered"
-
-      - name: Wait for Healthy
-        env:
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
-        run: |
-          echo "Waiting for applications to be healthy..."
-          ARGOCD_POD="${{ steps.argocd.outputs.pod }}"
-
-          kubectl exec -n argocd $ARGOCD_POD -- sh -c "
-            export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
-            argocd app wait \
-              finance-service-production \
-              finance-worker-production \
-              iam-service-production \
-              ppc-service-production \
-              finance-cost-worker-production \
-              finance-cost-orchestrator-production \
-              frontend-production \
-              --server localhost:8080 --plaintext --timeout 600
-          "
-          echo "Applications healthy"
-
-      - name: Smoke test
-        run: bash scripts/ci/smoke-test.sh goapps-production
-
-  sync-production-only:
-    name: Sync Production (Direct)
-    runs-on: [self-hosted, production, goapps-runner]
-    if: github.event.inputs.environment == 'production'
-    environment: production
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Get ArgoCD Pod
-        id: argocd
-        run: |
-          ARGOCD_POD=$(kubectl get pods -n argocd -l app.kubernetes.io/name=argocd-server -o jsonpath='{.items[0].metadata.name}')
-          echo "pod=$ARGOCD_POD" >> $GITHUB_OUTPUT
-
-      - name: Sync Applications
-        env:
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
-        run: |
-          echo "Syncing production applications (direct)..."
-          ARGOCD_POD="${{ steps.argocd.outputs.pod }}"
-
-          kubectl exec -n argocd $ARGOCD_POD -- sh -c "
-            export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            argocd app sync finance-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-worker-production --server localhost:8080 --plaintext --prune
-            argocd app sync iam-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync ppc-service-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-cost-worker-production --server localhost:8080 --plaintext --prune
-            argocd app sync finance-cost-orchestrator-production --server localhost:8080 --plaintext --prune
-            argocd app sync frontend-production --server localhost:8080 --plaintext --prune
-          "
-          echo "Production sync triggered"
-
-      - name: Wait for Healthy
-        env:
-          ARGOCD_AUTH_TOKEN: ${{ secrets.ARGOCD_TOKEN_PRODUCTION }}
-        run: |
-          echo "Waiting for applications to be healthy..."
-          ARGOCD_POD="${{ steps.argocd.outputs.pod }}"
-
-          kubectl exec -n argocd $ARGOCD_POD -- sh -c "
-            export ARGOCD_AUTH_TOKEN='$ARGOCD_AUTH_TOKEN'
-            # one parallel wait instead of N sequential waits (worst case 10m, not N*10m)
-            argocd app wait \
-              finance-service-production \
-              finance-worker-production \
-              iam-service-production \
-              ppc-service-production \
-              finance-cost-worker-production \
-              finance-cost-orchestrator-production \
-              frontend-production \
-              --server localhost:8080 --plaintext --timeout 600
-          "
-          echo "Applications healthy"
-
-      - name: Smoke test
-        run: bash scripts/ci/smoke-test.sh goapps-production
-
   notify-failure:
     name: Notify failure
     if: failure() && (github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main')
-    needs: [sync-staging, sync-production, sync-production-only]
+    needs: [sync-staging]
     runs-on: ubuntu-latest
     permissions:
       issues: write

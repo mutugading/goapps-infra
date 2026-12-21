@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 # Promote staging image tags to production overlays (all services at once).
-# Prod tags change ONLY through this script + a PR; Image Updater is off for prod.
+# Prod tags change ONLY through this script; Image Updater is off for prod. The normal path
+# is Actions -> "Release production" (release-production.yml), which calls this script.
 #
 # Usage:
 #   ./scripts/promote-production.sh --dry-run   # show table + commits, no writes
 #   ./scripts/promote-production.sh             # write newTag into production overlays
+#   PROMOTE_TAGS="svc=tag ..." ./scripts/promote-production.sh
+#       write exactly these tags (the release plan's), not the current staging ones;
+#       services not listed keep their prod tag
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -59,6 +63,10 @@ for i in "${!SERVICES[@]}"; do
   img="$(awk '/^- name:/ {print $3; exit}' "$stg")"
   [[ -n $img ]] || { echo "no image in $stg" >&2; exit 1; }
   new="$(get_tag "$stg" "$img")"; old="$(get_tag "$prd" "$img")"
+  if [[ -n ${PROMOTE_TAGS:-} ]]; then
+    new="$old"
+    for kv in $PROMOTE_TAGS; do [[ ${kv%%=*} == "$svc" ]] && new="${kv#*=}"; done
+  fi
   [[ $new =~ ^[a-f0-9]{7,40}$ ]] || { echo "invalid staging tag for $svc: '$new'" >&2; exit 1; }
   if [[ $new == "$old" ]]; then flag=no; else flag=YES; CHANGED+=("$svc|$img|$old|$new|${REPOS[$i]}"); fi
   printf '%-28s %-22s %s\n' "$svc" "$old -> $new" "$flag"
@@ -66,7 +74,7 @@ done
 
 if ((${#CHANGED[@]} == 0)); then echo "nothing to promote"; exit 0; fi
 
-for row in "${CHANGED[@]}"; do
+[[ -n ${PROMOTE_TAGS:-} ]] || for row in "${CHANGED[@]}"; do
   IFS='|' read -r svc img old new repo <<<"$row"
   echo; echo "== $svc ($repo $old...$new)"
   gh api "repos/$ORG/$repo/compare/$old...$new" \
@@ -81,6 +89,7 @@ for row in "${CHANGED[@]}"; do
   set_tag "services/$svc/overlays/production/kustomization.yaml" "$img" "$new"
 done
 echo; git diff --stat
+[[ -z ${PROMOTE_TAGS:-} ]] || exit 0
 
 cat <<MSG
 
@@ -88,5 +97,6 @@ Next steps:
   git switch -c promote/prod-$(date +%Y%m%d)
   git commit -am "chore(prod): promote staging tags"
   git push -u origin HEAD   # open PR, review, merge
-  Then run the "Sync ArgoCD" workflow with environment=production
+  Then Actions -> "Release production" with mode=sync-only
+  (normally just run "Release production" mode=release: it writes, commits and syncs)
 MSG
