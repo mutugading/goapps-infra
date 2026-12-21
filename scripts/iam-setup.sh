@@ -88,13 +88,13 @@ run_job() {
 
 case "$ACTION" in
   migrate)
-    run_job "iam-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "iam-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     ;;
   seed)
     run_job "iam-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   all)
-    run_job "iam-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "iam-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     run_job "iam-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   *)

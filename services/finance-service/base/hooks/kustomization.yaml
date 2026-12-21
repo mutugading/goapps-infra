@@ -1,0 +1,9 @@
+# ArgoCD PreSync migrate hook. Included by the app overlays of the envs in
+# services/registry.yaml hook_envs; overlays/<env>/jobs reference migrate-job.yaml
+# directly (manual *-setup.sh path, no hook annotations / hardening).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- migrate-job.yaml
+components:
+- ../../../../base/components/migrate-hook

@@ -1,0 +1,57 @@
+# JSON6902 ops on the single migrate container (index 0). See kustomization.yaml.
+- op: replace
+  path: /spec/backoffLimit
+  value: 0  # a failed file leaves dirty=true; a retry can only fail on "Dirty database version"
+- op: add
+  path: /spec/activeDeadlineSeconds
+  value: 900  # hard stop -> Job Failed -> sync Failed, old pods keep serving
+- op: replace
+  path: /spec/ttlSecondsAfterFinished
+  value: 86400  # keep the log 1 day for verify/forensics
+- op: add
+  path: /spec/template/spec/automountServiceAccountToken
+  value: false
+- op: add
+  path: /spec/template/spec/securityContext
+  value:
+    runAsNonRoot: true
+    runAsUser: 1000  # image USER appuser (uid/gid 1000, verified)
+    runAsGroup: 1000
+    seccompProfile: {type: RuntimeDefault}
+- op: add
+  path: /spec/template/spec/containers/0/securityContext
+  value:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities: {drop: ["ALL"]}
+- op: replace
+  path: /spec/template/spec/containers/0/command
+  value: ["/bin/sh", "-c"]
+- op: add
+  path: /spec/template/spec/containers/0/args
+  value:
+  - |
+    set -eu
+    set -o pipefail
+    # golang-migrate prints the full URL (incl. password) on connect errors: redact it.
+    m() { /app/migrate -path /app/migrations -database "$DATABASE_URL" "$@" 2>&1 | sed 's#//[^@/]*@#//***@#g'; }
+    max=$(ls /app/migrations | sed -n 's/^0*\([0-9][0-9]*\)_.*\.up\.sql$/\1/p' | sort -n | tail -1)
+    # fail closed: no files means a broken image, never "DB ahead" (that would skip silently)
+    [ -n "$max" ] || { echo "MIGRATE_RESULT error=no-migrations-in-image"; exit 2; }
+    if out=$(m version); then db=$(echo "$out" | tail -1); else
+      case "$out" in
+        *"no migration"*) db=none ;;  # empty DB: first run
+        *) echo "$out"; echo "MIGRATE_RESULT error=version"; exit 2 ;;
+      esac
+    fi
+    case "$db" in
+      *dirty*) echo "MIGRATE_RESULT dirty=${db%% *} image_max=$max"; exit 3 ;;
+      none | *[!0-9]*) [ "$db" = none ] || { echo "$out"; echo "MIGRATE_RESULT error=version"; exit 2; } ;;
+    esac
+    if [ "$db" != none ] && [ "$db" -gt "$max" ]; then
+      echo "MIGRATE_RESULT skip db=$db image_max=$max (DB ahead of image: rollback). No-op."; exit 0
+    fi
+    echo "migrate up: db=$db image_max=$max"
+    m up || { echo "MIGRATE_RESULT error=up"; exit 1; }
+    v=$(m version | tail -1)
+    echo "MIGRATE_RESULT ok version=$v image_max=$max"

@@ -101,7 +101,7 @@ case "$ACTION" in
     ;;
   migrate)
     require_image_tag
-    run_job "ppc-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "ppc-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     ;;
   seed)
     require_image_tag
@@ -110,7 +110,7 @@ case "$ACTION" in
   all)
     run_job "ppc-createdb" "$BASE_DIR/createdb-job.yaml" "createdb"
     require_image_tag
-    run_job "ppc-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "ppc-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     run_job "ppc-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   *)
