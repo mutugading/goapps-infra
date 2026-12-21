@@ -1,0 +1,4 @@
+# Staging-only ArgoCD values (used with argocd-values.yaml by install-argocd.sh).
+configs:
+  cm:
+    url: https://staging-goapps.mutugading.com/argocd

@@ -1,7 +1,17 @@
 # Helm values for scripts/install-argocd.sh (chart argo/argo-cd 7.7.5).
-# Everything else stays at chart defaults; server.insecure + --rootpath are passed as
-# flags by the script (kept there so this file only holds the CI account).
+# Common (both envs). Per-env cm.url lives in argocd-values-{production,staging}.yaml.
+# Everything else stays at chart defaults. Values mirror the live clusters, so a
+# `helm upgrade` only changes the CI account + RBAC.
+server:
+  # Live Deployment carries this arg (in addition to cmd-params server.rootpath).
+  extraArgs:
+    - --rootpath=/argocd
 configs:
+  params:
+    server.insecure: true
+    server.rootpath: /argocd
+    # Live has no server.basehref key; null drops the chart default ("/") to match.
+    server.basehref: null
   cm:
     # CI service account: API key only, no UI/CLI login.
     accounts.ci: apiKey
