@@ -35,7 +35,7 @@ services:
         migrate_job: finance-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_finance
-        hook_envs: [staging]
+        hook_envs: [staging, production]
       # Oracle ERP DDL scripts: never automatic. A release that changes them blocks until
       # the oracle_signoff input (DBA ticket/URL) is given; the DBA runs them out of band.
       - name: oracle-erp
@@ -68,7 +68,7 @@ services:
         migrate_job: iam-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_iam
-        hook_envs: [staging]
+        hook_envs: [staging, production]
 
   - name: ppc-service
     repo: goapps-backend
@@ -85,7 +85,7 @@ services:
         migrate_job: ppc-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_ppc
-        hook_envs: [staging]
+        hook_envs: [staging, production]
 
   - name: finance-cost-worker  # uses finance_db
     repo: goapps-backend

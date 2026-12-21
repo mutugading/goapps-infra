@@ -19,4 +19,4 @@ spec:
                   name: iam-db-secret
                   key: OWNER_PASSWORD
             - name: DATABASE_URL
-              value: "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@192.168.0.40:5432/iam_db?sslmode=require&x-migrations-table=schema_migrations_iam&options=-c%20lock_timeout%3D10s%20-c%20statement_timeout%3D0"
+              value: "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@192.168.0.40:5432/iam_db?sslmode=require&x-migrations-table=schema_migrations_iam&options=-c%20lock_timeout%3D10s%20-c%20statement_timeout%3D0%20-c%20client_connection_check_interval%3D5s"
