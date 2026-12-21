@@ -71,7 +71,9 @@ M=services/api/migrations/postgres
 STG=aaaaaaa FILES="" TREE="" BODY="" ORACLE_SIGNOFF="" run "no change -> proceed=false, no blocker" 0 "proceed=false"
 STG=bbbbbbb FILES="$M/20260101000002_x.up.sql $M/20260101000002_x.down.sql" \
   TREE="$M/20260101000001_a.up.sql $M/20260101000002_x.up.sql" BODY="ALTER TABLE t ADD COLUMN c int;" \
-  run "postgres migration -> verify expected max version" 0 "verify=api-migrate=20260101000002"
+  run "postgres migration -> verify expected max version" 0 "verify=api-production:api-migrate=20260101000002"
+STG=bbbbbbb FILES="$M/20260101000002_x.up.sql" TREE="$M/20260101000002_x.up.sql" BODY="" \
+  run "hooked DB -> plan says PreSync hook, no manual step" 0 "migrates on production as PreSync hook"
 STG=bbbbbbb FILES="$M/1_x.up.sql" TREE="$M/1_x.up.sql" BODY="ALTER TABLE t DROP COLUMN c;" \
   run "contract DDL -> warning" 0 "contract-type DDL"
 STG=bbbbbbb FILES="services/api/deploy/oracle-dba/G-1.sql" TREE="services/api/deploy/oracle-dba/G-1.sql" BODY="" \

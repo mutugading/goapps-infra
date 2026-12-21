@@ -17,7 +17,7 @@
 #          REG (default services/registry.yaml), ORG (default mutugading),
 #          GITHUB_OUTPUT / GITHUB_STEP_SUMMARY (default: stdout).
 # Outputs: proceed, changed, tags ("svc=tag ..." changed only), apps (prod apps in sync
-#          order), verify ("job=version ..." for DBs whose hook runs on production),
+#          order), verify ("app:job=version ..." for DBs whose hook runs on production),
 #          manual_migrate ("setup-script ..." changed DBs without a prod hook yet).
 # Needs:   yq v4 (fetched if missing), jq, gh (authenticated; repos are public), git.
 set -euo pipefail
@@ -131,7 +131,8 @@ for svc in $SVCS; do
       postgres/presync-hook)
         maxv="$(tree "$repo" "$stg" | awk -v d="$dir" 'index($0, d) == 1' | sed -n 's#.*/0*\([0-9][0-9]*\)_[^/]*\.up\.sql$#\1#p' | sort -n | tail -1)"
         if [ "$hooked" = true ]; then
-          verify+=("$job=$maxv")
+          verify+=("$(jq -r .apps.production "$tmp/svc.json"):$job=$maxv")
+          details+=("$db migrates on production as PreSync hook \`$job\` during the sync; deploy verifies \`MIGRATE_RESULT ok version=$maxv\`." "")
         else
           script="scripts/${svc%-service}-setup.sh"
           manual+=("$script")
