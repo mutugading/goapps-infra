@@ -1,13 +1,22 @@
 #!/usr/bin/env bash
-# Usage: smoke-test.sh <namespace>. Rollout status for the 7 apps + HTTP health via the API-server service proxy.
+# Usage: smoke-test.sh <namespace>. Rollout status for every registry app deployed in that env
+# + HTTP health via the API-server service proxy. Targets come from services/registry.yaml
+# (deployed, apps.<env> set, smoke != false); health = {service, port, path}, port = the
+# readiness-probe port (cost services serve /healthz on 809x; finance-worker has no Service).
 set -uo pipefail
-NS="$1"; fail=0
-for d in finance-service finance-worker finance-cost-orchestrator finance-cost-worker iam-service ppc-service frontend; do
+NS="$1"; ENV="${NS#goapps-}"; fail=0
+cd "$(dirname "${BASH_SOURCE[0]}")/../.." || exit 1
+# shellcheck source=SCRIPTDIR/../lib/yq.sh
+. scripts/lib/yq.sh
+ensure_yq || exit 1
+SEL=".services[] | select(.deployed == true and .apps.$ENV != null and .smoke != false)"
+deploys="$(yq -r "$SEL | .deployment" services/registry.yaml)" || exit 1
+targets="$(yq -r "$SEL | select(.health != null) | .health.service + \":\" + (.health.port | tostring) + \":\" + .health.path" services/registry.yaml)" || exit 1
+[ -n "$deploys" ] || { echo "FAIL no smoke targets for $ENV in services/registry.yaml"; exit 1; }
+for d in $deploys; do
   kubectl rollout status "deploy/$d" -n "$NS" --timeout=180s || { echo "FAIL rollout $d"; fail=1; }
 done
-# service:port:path (port = readiness-probe port; cost services serve /healthz on 809x; finance-worker has no Service)
-for t in finance-service:8080:/healthz iam-service:8081:/healthz ppc-service:8082:/healthz \
-         finance-cost-orchestrator:8092:/healthz finance-cost-worker:8093:/healthz frontend:80:/api/health; do
+for t in $targets; do
   IFS=: read -r svc port path <<< "$t"
   if kubectl get --raw "/api/v1/namespaces/$NS/services/$svc:$port/proxy$path" >/dev/null; then echo "OK   health $svc"
   else echo "FAIL health $svc"; fail=1; fi
