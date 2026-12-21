@@ -35,7 +35,7 @@ services:
         migrate_job: finance-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_finance
-        hook_envs: []
+        hook_envs: [staging]
 
   - name: finance-worker  # same image as finance-service, no own migrations
     repo: goapps-backend
@@ -62,7 +62,7 @@ services:
         migrate_job: iam-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_iam
-        hook_envs: []
+        hook_envs: [staging]
 
   - name: ppc-service
     repo: goapps-backend
@@ -79,7 +79,7 @@ services:
         migrate_job: ppc-migrate
         migrations_path: migrations/postgres
         migrations_table: schema_migrations_ppc
-        hook_envs: []
+        hook_envs: [staging]
 
   - name: finance-cost-worker  # uses finance_db
     repo: goapps-backend
