@@ -118,6 +118,8 @@ services:
     image: ghcr.io/mutugading/mutugading-web
     deployed: true
     apps: {staging: mutugading-web-staging, production: null}
+    # Not part of the goapps release/sync: own ArgoCD auto-sync, own pipeline in its repo.
+    goapps_release: false
     deployment: mutugading-web
     health: {service: mutugading-web, port: 80, path: /api/health}
     smoke: false

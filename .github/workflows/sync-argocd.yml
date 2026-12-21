@@ -51,8 +51,8 @@ jobs:
           echo "pod=$ARGOCD_POD" >> "$GITHUB_OUTPUT"
           echo "Found ArgoCD pod: $ARGOCD_POD"
           . scripts/lib/yq.sh && ensure_yq
-          # staging apps from services/registry.yaml (deployed, apps.staging set)
-          APPS=$(yq -r '.services[] | select(.deployed == true and .apps.staging != null) | .apps.staging' services/registry.yaml | tr '\n' ' ')
+          # staging apps from services/registry.yaml (deployed, apps.staging set, part of the goapps release)
+          APPS=$(yq -r '.services[] | select(.deployed == true and .apps.staging != null and .goapps_release != false) | .apps.staging' services/registry.yaml | tr '\n' ' ')
           [ -n "${APPS// /}" ] || { echo "::error::no staging apps in services/registry.yaml"; exit 1; }
           echo "apps=$APPS" >> "$GITHUB_OUTPUT"
           echo "Apps: $APPS"
