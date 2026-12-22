@@ -15,4 +15,4 @@ patches:
 - path: patches/env-email.yaml
 images:
 - name: ghcr.io/mutugading/iam-service
-  newTag: 67d8a70
+  newTag: b526010
