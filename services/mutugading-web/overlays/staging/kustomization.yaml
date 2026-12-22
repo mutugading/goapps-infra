@@ -57,4 +57,4 @@ patches:
         secretName: goapps-tls   # wildcard *.mutugading.com
 images:
 - name: ghcr.io/mutugading/mutugading-web
-  newTag: eefb648
+  newTag: b879ee3
