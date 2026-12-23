@@ -17,4 +17,4 @@ patches:
 - path: patches/env-erp.yaml
 images:
 - name: ghcr.io/mutugading/finance-service
-  newTag: e34a48d
+  newTag: 7a84c35
