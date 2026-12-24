@@ -78,6 +78,7 @@ jobs:
         env:
           TAGS: ${{ steps.plan.outputs.tags }}
         run: |
+          set -o pipefail  # a failed kustomize build must fail the plan
           [ -z "$TAGS" ] || PROMOTE_TAGS="$TAGS" bash scripts/promote-production.sh >/dev/null
           git diff --stat
           CRDS='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
