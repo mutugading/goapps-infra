@@ -41,14 +41,14 @@ get_tag() {
   ' "$1"
 }
 
-# set_tag <kustomization.yaml> <image-name> <tag>
+# set_tag <kustomization.yaml> <image-name> <tag>. Quoted: an all-digit short SHA is a YAML number otherwise.
 set_tag() {
   local tmp; tmp="$(mktemp)"
   awk -v img="$2" -v tag="$3" '
     /^images:/ {in_img=1}
     in_img && /^[^ -]/ && !/^images:/ {in_img=0}
     in_img && /^- name:/ {cur=($3==img)}
-    in_img && cur && /newTag:/ {sub(/newTag:.*/, "newTag: " tag)}
+    in_img && cur && /newTag:/ {sub(/newTag:.*/, "newTag: \"" tag "\"")}
     {print}
   ' "$1" > "$tmp" && cat "$tmp" > "$1" && rm -f "$tmp"
 }
