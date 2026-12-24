@@ -15,4 +15,4 @@ patches:
 - path: patches/env-finance-client.yaml
 images:
 - name: ghcr.io/mutugading/ppc-service
-  newTag: 560ba83
+  newTag: 29f3c12
