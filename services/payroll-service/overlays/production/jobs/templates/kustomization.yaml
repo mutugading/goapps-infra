@@ -1,0 +1,12 @@
+# Per-CLI Job templates (production): payroll-sync/report/mailer/recon. NOT referenced by ../../kustomization.yaml, not synced by ArgoCD and
+# not applied as a set: render, then pick one Job and set the args (see the header of base/jobs/templates/<cli>-job.yaml), e.g.
+#   kustomize build services/payroll-service/overlays/production/jobs/templates | sed "s|IMAGE_TAG|<tag>|" | yq 'select(.metadata.name == "payroll-sync") | ...' | kubectl apply -f -
+# ConfigMap payroll-cli-config (PG_HOST/PG_SSLMODE read by these Jobs) comes from ../migrate (apply that first); it is not duplicated here.
+# Jobs connect DIRECT to the VPS 192.168.0.40:5432 (not via PgBouncer: DDL, advisory locks) with sslmode=require.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: goapps-production
+resources:
+- ../../../../base/jobs/templates
+patches:
+- path: cli-app-env.yaml

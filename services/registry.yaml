@@ -134,9 +134,10 @@ services:
     repo: goapps-backend
     source_dir: services/payroll
     image: ghcr.io/mutugading/payroll-service
-    deployed: false
-    blocked_by: goapps-infra#163
-    apps: {staging: null, production: null}
+    deployed: true
+    apps: {staging: payroll-service-staging, production: payroll-service-production}
+    deployment: payroll-service
+    health: {service: payroll-service, port: 8084, path: /healthz}
     databases:
       - name: payroll_db
         engine: postgres

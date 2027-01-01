@@ -1,0 +1,53 @@
+# APP_ENV explicit for the operator CLI Jobs (T028i2c, D-68 (1)): the namespace (goapps-staging) is NOT a value the code checks.
+# cmd/sync rejectProduction (dummy-*) and PII key validation read APP_ENV; unset falls back to development (guard off).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payroll-sync
+spec:
+  template:
+    spec:
+      containers:
+        - name: payroll-sync
+          env:
+            - name: APP_ENV
+              value: "staging"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payroll-report
+spec:
+  template:
+    spec:
+      containers:
+        - name: payroll-report
+          env:
+            - name: APP_ENV
+              value: "staging"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payroll-mailer
+spec:
+  template:
+    spec:
+      containers:
+        - name: payroll-mailer
+          env:
+            - name: APP_ENV
+              value: "staging"
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: payroll-recon
+spec:
+  template:
+    spec:
+      containers:
+        - name: payroll-recon
+          env:
+            - name: APP_ENV
+              value: "staging"

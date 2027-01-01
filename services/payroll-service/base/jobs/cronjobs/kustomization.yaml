@@ -1,0 +1,6 @@
+# Scheduled operator CLIs: hris-emp dry-run (T190) and the slip mailer send-due (T224, suspended). NOT referenced by the service overlays, not synced by ArgoCD (T190, D-112 (2)).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - hris-emp-dryrun.yaml
+  - payroll-mailer.yaml
