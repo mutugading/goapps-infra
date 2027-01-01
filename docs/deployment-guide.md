@@ -438,3 +438,17 @@ kubectl run test-net --rm -it --image=busybox -- /bin/sh -c \
 │ k8s-dashboard│ Kubernetes Dashboard                            │
 └─────────────┴───────────────────────────────────────────────────┘
 ```
+
+---
+
+## Promote ke Production
+
+Image Updater hanya aktif di staging. Production hanya berubah lewat workflow
+**Actions → "Release production"** (satu approval di environment `production`); langkah lengkap di
+[runbooks/release-production.md](runbooks/release-production.md).
+
+```bash
+./scripts/promote-production.sh --dry-run   # preview lokal: tabel prod -> staging + daftar commit
+```
+
+`Sync ArgoCD` sekarang hanya untuk staging (jalur production-nya dihapus).

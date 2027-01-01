@@ -1,0 +1,6 @@
+# Entry point for scripts/ci/check-registry.sh (registry executor presync-hook, hook_envs: []): the manual
+# migrate Job lives in ./migrate; CLI templates (./templates) and CronJobs (./cronjobs) are applied separately.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - migrate

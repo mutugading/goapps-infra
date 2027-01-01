@@ -9,7 +9,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: goapps-local
 resources:
-- ../../../base/migrate-job.yaml
+- ../../../base/hooks/migrate-job.yaml
 - ../../../base/seed-job.yaml
 - ../../../base/backfill-mb-validate-job.yaml
 patches:

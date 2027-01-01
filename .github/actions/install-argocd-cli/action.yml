@@ -13,13 +13,13 @@ runs:
       run: |
         echo "🔍 Fetching latest ArgoCD version..."
         VERSION=$(curl -sI https://github.com/argoproj/argo-cd/releases/latest | grep -i "location:" | awk -F"/" '{ print $NF }' | tr -d '\r')
-        
+
         # Error handling: ensure VERSION is not empty
         if [ -z "$VERSION" ]; then
           echo "❌ Failed to get ArgoCD version from GitHub releases"
           exit 1
         fi
-        
+
         echo "version=${VERSION}" >> $GITHUB_OUTPUT
         echo "📦 ArgoCD version: ${VERSION}"
 
@@ -28,22 +28,22 @@ runs:
       run: |
         VERSION="${{ steps.get-version.outputs.version }}"
         echo "⬇️ Downloading ArgoCD CLI ${VERSION}..."
-        
+
         DOWNLOAD_URL="https://github.com/argoproj/argo-cd/releases/download/${VERSION}/argocd-linux-amd64"
         HTTP_STATUS=$(curl -sSL -w "%{http_code}" -o /tmp/argocd "$DOWNLOAD_URL")
-        
+
         if [ "$HTTP_STATUS" -ne 200 ]; then
           echo "❌ Failed to download ArgoCD CLI (HTTP $HTTP_STATUS)"
           echo "URL: $DOWNLOAD_URL"
           exit 1
         fi
-        
+
         # Verify the binary is not empty
         if [ ! -s /tmp/argocd ]; then
           echo "❌ Downloaded ArgoCD binary is empty"
           exit 1
         fi
-        
+
         echo "✅ Download complete"
 
     - name: Install ArgoCD CLI
@@ -51,19 +51,19 @@ runs:
       run: |
         echo "🔧 Installing ArgoCD CLI..."
         chmod +x /tmp/argocd
-        
+
         # Install to user's local bin (no sudo required)
         mkdir -p $HOME/.local/bin
         mv /tmp/argocd $HOME/.local/bin/argocd
-        
+
         # Add to PATH for this session
         echo "$HOME/.local/bin" >> $GITHUB_PATH
-        
+
         # Verify installation
         if [ ! -x "$HOME/.local/bin/argocd" ]; then
           echo "❌ ArgoCD CLI installation failed"
           exit 1
         fi
-        
+
         INSTALLED_VERSION=$($HOME/.local/bin/argocd version --client --short 2>/dev/null || echo "unknown")
         echo "✅ ArgoCD CLI installed successfully: ${INSTALLED_VERSION}"

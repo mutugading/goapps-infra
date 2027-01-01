@@ -1,27 +1,30 @@
-# Finance Migration Job
-# Runs database migrations using golang-migrate.
+# PPC Migration Job
+# Runs database migrations using golang-migrate against the dedicated ppc_db
+# database. Mirrors finance-service/base/migrate-job.yaml.
 #
-# USAGE (via helper script — recommended):
-#   ./scripts/finance-setup.sh <namespace>
-#   Example: ./scripts/finance-setup.sh goapps-staging
+# ORDER: run ppc-createdb FIRST (creates ppc_db), then ppc-migrate, then ppc-seed.
 #
 # MANUAL USAGE:
 #   Replace <namespace> and IMAGE_TAG before applying.
-#   kubectl delete job finance-migrate -n <namespace> --ignore-not-found
+#   kubectl delete job ppc-migrate -n <namespace> --ignore-not-found
 #   cat migrate-job.yaml | sed "s|IMAGE_TAG|<tag>|" | kubectl apply -n <namespace> -f -
-#   kubectl logs -f job/finance-migrate -n <namespace>
+#   kubectl logs -f job/ppc-migrate -n <namespace>
 #
 # NOTE: Migrations use IF NOT EXISTS / IF EXISTS, safe to run multiple times.
-#       Always run migrate BEFORE seed.
 #
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: finance-migrate
+  name: ppc-migrate
+  annotations:
+    # Also on the manual path (overlays/<env>/jobs, scripts/ppc-setup.sh): a Job with this name
+    # WITHOUT the hook annotation is compared by ArgoCD as an extraneous resource of the app
+    # (same name as the hook) -> app OutOfSync. With it, ArgoCD ignores the live Job.
+    argocd.argoproj.io/hook: PreSync
   labels:
-    app: finance-service
+    app: ppc-service
     component: migration
-    app.kubernetes.io/name: finance-service
+    app.kubernetes.io/name: ppc-service
     app.kubernetes.io/component: migration
     app.kubernetes.io/part-of: goapps
 spec:
@@ -30,15 +33,15 @@ spec:
   template:
     metadata:
       labels:
-        app: finance-service
+        app: ppc-service
         component: migration
     spec:
       imagePullSecrets:
         - name: ghcr-secret
       restartPolicy: Never
       containers:
-        - name: finance-migrate
-          image: ghcr.io/mutugading/finance-service:IMAGE_TAG
+        - name: ppc-migrate
+          image: ghcr.io/mutugading/ppc-service:IMAGE_TAG
           imagePullPolicy: Always
           command:
             - /app/migrate
@@ -51,17 +54,17 @@ spec:
             - name: DATABASE_USER
               valueFrom:
                 secretKeyRef:
-                  name: finance-db-secret
+                  name: ppc-db-secret
                   key: OWNER_USER
             - name: DATABASE_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: finance-db-secret
+                  name: ppc-db-secret
                   key: OWNER_PASSWORD
             # lock_timeout=10s: fail fast instead of queueing behind pg_dump (ACCESS SHARE) forever.
             # `options` is a libpq/lib-pq param; works on direct postgres:5432 only (NOT via PgBouncer).
             - name: DATABASE_URL
-              value: "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@set-in-overlay.invalid:5432/finance_db?sslmode=require&x-migrations-table=schema_migrations_finance&options=-c%20lock_timeout%3D10s%20-c%20statement_timeout%3D0"
+              value: "postgres://$(DATABASE_USER):$(DATABASE_PASSWORD)@set-in-overlay.invalid:5432/ppc_db?sslmode=require&x-migrations-table=schema_migrations_ppc&options=-c%20lock_timeout%3D10s%20-c%20statement_timeout%3D0"
           resources:
             requests:
               memory: "64Mi"

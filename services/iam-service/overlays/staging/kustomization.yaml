@@ -3,7 +3,9 @@ kind: Kustomization
 namespace: goapps-staging
 resources:
 - ../../base
+- ../../base/hooks
 patches:
+- path: jobs/patches/iam-migrate.yaml
 - path: patches/env-database.yaml
 - path: patches/replicas.yaml
 - path: patches/resources.yaml
@@ -13,4 +15,4 @@ patches:
 - path: patches/env-email.yaml
 images:
 - name: ghcr.io/mutugading/iam-service
-  newTag: 7cb6c34
+  newTag: 8170ff0

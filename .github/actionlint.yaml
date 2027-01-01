@@ -1,0 +1,2 @@
+self-hosted-runner:
+  labels: [staging, production, goapps-runner, kubectl]

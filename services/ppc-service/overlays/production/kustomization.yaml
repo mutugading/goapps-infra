@@ -3,7 +3,9 @@ kind: Kustomization
 namespace: goapps-production
 resources:
 - ../../base
+- ../../base/hooks
 patches:
+- path: jobs/patches/ppc-migrate.yaml
 - path: patches/env-database.yaml
 - path: patches/replicas.yaml
 - path: patches/resources.yaml
@@ -13,4 +15,4 @@ patches:
 - path: patches/env-finance-client.yaml
 images:
 - name: ghcr.io/mutugading/ppc-service
-  newTag: 6cb5077
+  newTag: "29f3c12"

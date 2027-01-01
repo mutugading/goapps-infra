@@ -2,6 +2,10 @@
 # Finance Setup Script — runs migration + seed for a given namespace.
 # Automatically uses the same image tag as the running finance-service deployment.
 #
+# Since release P4 a normal release migrates staging AND production through the ArgoCD
+# PreSync hook (services/registry.yaml hook_envs): do NOT run `migrate` here for a release.
+# Kept for seed, backfill and emergency/manual migrations (docs/runbooks/release-production.md).
+#
 # Usage:
 #   ./scripts/finance-setup.sh <namespace> [action]
 #
@@ -85,7 +89,7 @@ run_job() {
 
 case "$ACTION" in
   migrate)
-    run_job "finance-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "finance-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     ;;
   seed)
     run_job "finance-seed" "$BASE_DIR/seed-job.yaml" "seeder"
@@ -94,7 +98,7 @@ case "$ACTION" in
     run_job "finance-backfill-mb-validate" "$BASE_DIR/backfill-mb-validate-job.yaml" "backfill" "600s"
     ;;
   all)
-    run_job "finance-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "finance-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     run_job "finance-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   *)

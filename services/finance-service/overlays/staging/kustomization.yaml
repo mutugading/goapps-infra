@@ -3,7 +3,9 @@ kind: Kustomization
 namespace: goapps-staging
 resources:
 - ../../base
+- ../../base/hooks
 patches:
+- path: jobs/patches/finance-migrate.yaml
 - path: patches/env-database.yaml
 - path: patches/replicas.yaml
 - path: patches/resources.yaml
@@ -15,4 +17,4 @@ patches:
 - path: patches/env-erp.yaml
 images:
 - name: ghcr.io/mutugading/finance-service
-  newTag: "4608370"
+  newTag: 23d5617

@@ -1,0 +1,23 @@
+# Shared ArgoCD PreSync migrate hook (design 2026-12-21-release-production-automation §2).
+# Used by services/<svc>/base/hooks, which the app overlays of the envs listed in
+# services/registry.yaml `hook_envs` include. The manual path (overlays/<env>/jobs +
+# scripts/<svc>-setup.sh) renders base/hooks/migrate-job.yaml WITHOUT this component,
+# so it is unchanged.
+#
+# Every target is a Job labelled component=migration with exactly one container that
+# has `env: DATABASE_URL` and the golang-migrate binary at /app/migrate (image USER 1000).
+# Log contract (read by release verify): exactly one line `MIGRATE_RESULT <state> ...`:
+#   ok version=<V> image_max=<M>   migrated (or nothing to do)       exit 0
+#   skip db=<V> image_max=<M>      DB ahead of image (rollback)       exit 0
+#   dirty=<V>                      previous file failed; runbook force exit 3
+#   error=<step>                   connect/lock/SQL error             exit 1|2
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+commonAnnotations:
+  argocd.argoproj.io/hook: PreSync
+  argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+patches:
+- path: migrate-hook.yaml
+  target:
+    kind: Job
+    labelSelector: component=migration

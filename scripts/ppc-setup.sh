@@ -2,6 +2,10 @@
 # PPC Setup Script — creates ppc_db, then runs migration + seed for a given namespace.
 # Automatically uses the same image tag as the running ppc-service deployment.
 #
+# Since release P4 a normal release migrates staging AND production through the ArgoCD
+# PreSync hook (services/registry.yaml hook_envs): do NOT run `migrate` here for a release.
+# Kept for seed, backfill and emergency/manual migrations (docs/runbooks/release-production.md).
+#
 # Usage:
 #   ./scripts/ppc-setup.sh <namespace> [action]
 #
@@ -101,7 +105,7 @@ case "$ACTION" in
     ;;
   migrate)
     require_image_tag
-    run_job "ppc-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "ppc-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     ;;
   seed)
     require_image_tag
@@ -110,7 +114,7 @@ case "$ACTION" in
   all)
     run_job "ppc-createdb" "$BASE_DIR/createdb-job.yaml" "createdb"
     require_image_tag
-    run_job "ppc-migrate" "$BASE_DIR/migrate-job.yaml" "migration"
+    run_job "ppc-migrate" "$BASE_DIR/hooks/migrate-job.yaml" "migration"
     run_job "ppc-seed" "$BASE_DIR/seed-job.yaml" "seeder"
     ;;
   *)
