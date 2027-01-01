@@ -9,6 +9,10 @@
 # runbook-golive.md (placeholder diganti, Job payroll-sync + kubectl cp; akun GL dari `sync gl-seed`, D-133 (3)) -> query §2.4
 # (d)(e) dan §3 diambil dari runbook -> 0 baris DUMMY-D64 -> `payroll-recon validate -dump` (Job payroll-recon) -> hapus namespace.
 # `sync hris-emp` (§2.4 langkah 2-3) TIDAK dijalankan: butuh HRIS Oracle live; (d) jadi informatif, (e) tetap wajib 0.
+# Exception ETL (runbook §2.3, D-137 (1)): jumlah per tabel dihitung dari initial-load.log; hanya ATTD_DAYS 1 / ADDITION 9 / ATT_REKAP 1
+# (`yymm kotor`) yang diterima, selain itu gladi gagal. (e) dibuktikan bermakna (T244a, D-137 (2)): sesudah load, 1 karyawan aktif
+# ber-attachment P34/T57 aktif diberi pe_cost_group='CONTRACT' (lalu (e) harus 1 dan dikembalikan), dan satu lagi dengan attachment
+# sintetis (dihapus lagi); keduanya di DB gladi saja. Fungsi adm() 7b diambil apa adanya dari runbook.
 #
 # Pakai:  DUMP=/mnt/d/DataGripQuery/payroll/dump/_spool_202612_close scripts/local/payroll-initload-gladi.sh
 #         SKIP_BUILD=1 ...   (pakai image payroll-service:gladi yang ada)    KEEP=1 ...   (namespace tidak dihapus)
@@ -42,6 +46,7 @@ mkdir -p "$OUT"; chmod 700 "$OUT"; rm -f "$OUT"/*.log "$OUT"/*.txt "$OUT"/*.json
 
 W=$(mktemp -d)
 cleanup() {
+  restore_seed >/dev/null 2>&1 || true   # seed sintetis (e) dikembalikan juga bila gladi mati di tengah (KEEP=1)
   rm -rf "$W"
   if [ "${KEEP:-0}" = "1" ]; then echo "KEEP=1: namespace $NS dibiarkan (berisi data gaji: hapus manual)"; return; fi
   kubectl --context "$CTX" delete namespace "$NS" --wait=true --timeout=180s >/dev/null 2>&1 || true
@@ -187,28 +192,38 @@ SQL
 echo "== data referensi: CID=$CID"
 
 # ---- 6b. daftar MB lewat payroll-admin (§1 langkah 7b; Job = template payroll-report, command diganti, tanpa secret laporan) ----
-admin_job() { # <args JSON>: satu perintah payroll-admin; log ke $OUT/admin.log (tanpa PII); gagal = return non-nol
-  local st=""
-  $K delete job payroll-admin --ignore-not-found --wait=true >/dev/null
-  job_yaml payroll-report | yq_w ".metadata.name = \"payroll-admin\" | del(.spec.template.spec.containers[0].envFrom)
-      | .spec.template.spec.containers[0].command = [\"/app/payroll-admin\"]
-      | .spec.template.spec.containers[0].args = $1" | $K apply -f - >/dev/null
-  for _ in $(seq 1 90); do
-    st=$($K get job payroll-admin -o jsonpath='{.status.succeeded}{.status.failed}' 2>/dev/null || true)
-    [ -n "$st" ] && break; sleep 2
-  done
-  { echo "\$ payroll-admin $1"; $K logs job/payroll-admin 2>&1; } >> "$OUT/admin.log"
-  [ "$($K get job payroll-admin -o jsonpath='{.status.succeeded}')" = "1" ]
+# adm() runbook §1 langkah 7b diambil apa adanya (sed dari runbook, placeholder <NS>/<ENV>/<TAG> diisi) dan dijalankan di subshell
+# dengan pembungkus: kustomize = overlay yang sudah dirender + patch lokal di langkah 4 (namespace, imagePullPolicy, PG_HOST), kubectl =
+# context gladi, yq = Docker. Log ke $OUT/admin.log (tanpa PII); gagal = return non-nol.
+ADM_DEF=$(sed -n '/^   adm() {/,/^   }$/p' "$RUNBOOK" | sed -e "s/<NS>/$NS/g" -e 's/<ENV>/staging/g' -e 's/<TAG>/gladi/g')
+grep -q 'payroll-admin' <<< "$ADM_DEF" || { echo "fungsi adm() tidak ditemukan di runbook §1 langkah 7b"; exit 1; }
+# blok harus benar-benar ditutup `   }` dalam <= 20 baris (kalau tidak, sed menyapu sampai akhir berkas)
+[ "$(tail -n1 <<< "$ADM_DEF")" = "   }" ] && [ "$(wc -l <<< "$ADM_DEF")" -le 20 ] || { echo "blok adm() di runbook tidak tertutup rapi"; exit 1; }
+admin_job() { # <args JSON>
+  echo "\$ adm $1" >> "$OUT/admin.log"
+  (
+    # shellcheck disable=SC2329  # dipanggil dari adm() hasil eval
+    kustomize() { cat "$W/rendered.yaml"; }
+    # shellcheck disable=SC2329
+    kubectl() { command kubectl --context "$CTX" "$@"; }
+    # shellcheck disable=SC2329
+    yq() { yq_w "$@"; }
+    eval "$ADM_DEF"
+    adm "$1"
+  ) >> "$OUT/admin.log" 2>&1
 }
 admin_job "[\"dept-cost-group\",\"add\",\"-company\",\"$CID\",\"-division\",\"SOLO\",\"-dept\",\"MB\",\"-reason\",\"seed D-133 (2) dump 2026-12-22\",\"-actor\",\"gladi-maker\"]" \
   || { echo "payroll-admin add GAGAL"; tail -5 "$OUT/admin.log"; exit 1; }
 PDC_ID=$(sed -n 's/^pengajuan #\([0-9]*\) tercatat.*/\1/p' "$OUT/admin.log" | tail -1)
 [ -n "$PDC_ID" ] || { echo "id pengajuan MB tidak terbaca"; tail -5 "$OUT/admin.log"; exit 1; }
 # 4-eyes: pengaju menyetujui sendiri harus DITOLAK
+ADM_LOG_N=$(wc -l < "$OUT/admin.log")
 if admin_job "[\"dept-cost-group\",\"approve\",\"-company\",\"$CID\",\"-division\",\"SOLO\",\"-id\",\"$PDC_ID\",\"-actor\",\"gladi-maker\"]"; then
   echo "4-eyes GAGAL: pengaju bisa menyetujui sendiri"; exit 1
 fi
-grep -q '4-eyes' "$OUT/admin.log" || { echo "self-approve gagal tanpa pesan 4-eyes"; tail -5 "$OUT/admin.log"; exit 1; }
+# hanya keluaran panggilan ini (bukan log sebelumnya) yang dihitung
+grep -q 'PERMISSION_DENIED.*4-eyes' < <(tail -n +$((ADM_LOG_N + 1)) "$OUT/admin.log") \
+  || { echo "self-approve gagal tanpa PERMISSION_DENIED 4-eyes"; tail -5 "$OUT/admin.log"; exit 1; }
 admin_job "[\"dept-cost-group\",\"approve\",\"-company\",\"$CID\",\"-division\",\"SOLO\",\"-id\",\"$PDC_ID\",\"-actor\",\"gladi-checker\"]" \
   || { echo "payroll-admin approve GAGAL"; tail -5 "$OUT/admin.log"; exit 1; }
 admin_job "[\"dept-cost-group\",\"list\",\"-company\",\"$CID\",\"-division\",\"SOLO\",\"-actor\",\"gladi-maker\"]" \
@@ -255,8 +270,8 @@ job_yaml payroll-sync | yq_w '.spec.activeDeadlineSeconds = 14400
     | .spec.template.spec.containers[0].command = ["/bin/sh","-c"]
     | .spec.template.spec.containers[0].args = [load_str("/w/initial-load.sh")]' > "$W/sync-job.yaml"
 $K apply -f "$W/sync-job.yaml" >/dev/null
-copy_dump() { # <job>: tunggu pod Running, salin dump (DONE.LST terakhir)
-  local pod
+copy_dump() { # <job> [folder]: tunggu pod Running, salin dump (DONE.LST terakhir); default = seluruh *.psv dari $DUMP
+  local pod src="${2:-}"
   for _ in $(seq 1 90); do
     pod=$($K get pod -l job-name="$1" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
     [ -n "$pod" ] && [ "$($K get pod "$pod" -o jsonpath='{.status.phase}')" = Running ] && break
@@ -264,8 +279,10 @@ copy_dump() { # <job>: tunggu pod Running, salin dump (DONE.LST terakhir)
   done
   [ -n "$pod" ] || { echo "pod $1 tidak jalan"; exit 1; }
   $K exec "$pod" -- mkdir -p /out/dump
-  mkdir -p "$W/dump"; find "$DUMP" -maxdepth 1 -name '*.psv' -exec ln -sf {} "$W/dump/" \;
-  tar -C "$W/dump" -chf - . | $K exec -i "$pod" -- tar -C /out/dump -xf -
+  if [ -z "$src" ]; then
+    src="$W/dump"; mkdir -p "$src"; find "$DUMP" -maxdepth 1 -name '*.psv' -exec ln -sf {} "$src/" \;
+  fi
+  tar -C "$src" -chf - . | $K exec -i "$pod" -- tar -C /out/dump -xf -
   $K exec "$pod" -- touch /out/dump/DONE.LST
 }
 copy_dump payroll-sync; lap dump-copied-sync
@@ -297,15 +314,131 @@ grep -q 'seed selesai; 4 exception P74 JAKARTA dilewati' "$OUT/initial-load.log"
 echo "gl-seed: $GL_SEED exception=$GL_EXC p74=$GL_EXC_P74 seed_selesai=$GL_OK" > "$OUT/glseed.txt"
 echo "== INITIAL-LOAD-OK; $(cat "$OUT/glseed.txt")"
 [ "$GL_OK" = 1 ] && [ "$GL_EXC" = 4 ] && [ "$GL_EXC_P74" = 4 ] || { echo "gl-seed tidak sesuai D-133 (3)"; exit 1; }
+# Exception ETL (runbook §2.3, D-137 (1)): selain MGT_PAYROLL_SETUP (dijaga gl-seed di atas), hanya tepat
+# ATTD_DAYS 1 / ADDITION 9 / ATT_REKAP 1 (`yymm kotor`) yang diterima; tabel/jumlah lain = gagal. Dihitung dari ringkasan `exc=N` dan
+# dari baris `  EXCEPTION <TABEL> ...` (keduanya harus sama dengan yang diharapkan).
+EXC_EXPECT="MGT_PAYROLL_ADDITION=9 MGT_PAYROLL_ATTD_DAYS=1 MGT_PAYROLL_ATT_REKAP=1"
+EXC_SUM=$(awk '/^[A-Za-z_]+(\[[A-Z]+\])? +src=/ && /exc=[0-9]+/ {t=$1; sub(/\[.*/,"",t); match($0,/exc=[0-9]+/); n=substr($0,RSTART+4,RLENGTH-4)+0
+    if (n>0 && t!="MGT_PAYROLL_SETUP") c[t]+=n} END{for (t in c) print t"="c[t]}' "$OUT/initial-load.log" | LC_ALL=C sort | paste -sd' ')
+EXC_LINES=$(awk '/^  EXCEPTION /{t=$2; if (t!="MGT_PAYROLL_SETUP") c[t]++} END{for (t in c) print t"="c[t]}' "$OUT/initial-load.log" | LC_ALL=C sort | paste -sd' ')
+EXC_KOTOR=$(grep -Ec '^  EXCEPTION MGT_PAYROLL_(ATTD_DAYS|ADDITION|ATT_REKAP) baris [0-9]+: [A-Z_]+ ".*" bukan yymm$' "$OUT/initial-load.log" || true)
+echo "exception ETL (selain SETUP): ringkasan=[$EXC_SUM] baris=[$EXC_LINES] yymm_kotor=$EXC_KOTOR diharapkan=[$EXC_EXPECT] yymm_kotor=11" > "$OUT/exceptions.txt"
+cat "$OUT/exceptions.txt"
+[ "$EXC_SUM" = "$EXC_EXPECT" ] && [ "$EXC_LINES" = "$EXC_EXPECT" ] && [ "$EXC_KOTOR" = 11 ] \
+  || { echo "exception ETL tidak sesuai D-137 (1): berhenti (runbook §2.3)"; exit 1; }
+
+# ---- 7a. uji negatif gl-seed (D-133 (3), guard D-114 (3) yang diwarisi): dump SETUP dengan 1 akun dikosongkan (1335 baris tetap, tapi exception
+# jadi 5, bukan tepat 4 P74) harus ditolak: exit non-nol, pesan rollback, tidak ada perubahan di pyr_gl_setup (Job payroll-sync sekali pakai) ----
+GLS_BEFORE=$(psql_su -At -c "SELECT count(*) || '/' || md5(string_agg(t::text, '|' ORDER BY t::text)) FROM payroll.pyr_gl_setup t")
+mkdir -p "$W/negdump"
+awk -F'|' 'BEGIN{OFS="|"} NR==2{$6="";$7=""} {print}' "$DUMP/MGT_PAYROLL_SETUP.psv" > "$W/negdump/MGT_PAYROLL_SETUP.psv"
+cat > "$W/glseed-neg.sh" <<EOF
+set -u
+until [ -f /out/dump/DONE.LST ]; do sleep 2; done
+/app/payroll-sync gl-seed -dir /out/dump -dsn "\$PAYROLL_ETL_DSN" -company $CID
+echo "GLSEED-RC=\$?"
+EOF
+job_yaml payroll-sync | yq_w '.spec.activeDeadlineSeconds = 900
+    | .spec.template.spec.containers[0].command = ["/bin/sh","-c"]
+    | .spec.template.spec.containers[0].args = [load_str("/w/glseed-neg.sh")]' | $K apply -f - >/dev/null
+copy_dump payroll-sync "$W/negdump"
+job_done payroll-sync 900 || echo "Job gl-seed negatif belum selesai dalam 15 menit"
+$K logs job/payroll-sync > "$W/glseed-neg.log" 2>&1 || true
+$K delete job payroll-sync --wait=true >/dev/null
+GLS_AFTER=$(psql_su -At -c "SELECT count(*) || '/' || md5(string_agg(t::text, '|' ORDER BY t::text)) FROM payroll.pyr_gl_setup t")
+GLS_NEG_RC=$(sed -n 's/^GLSEED-RC=//p' "$W/glseed-neg.log")
+grep -q 'akun tidak terurai' "$W/glseed-neg.log" && GLS_NEG_MSG=1 || GLS_NEG_MSG=0
+grep -q 'rollback; D-133 (3)' "$W/glseed-neg.log" && GLS_NEG_RB=1 || GLS_NEG_RB=0
+grep -c '^  EXCEPTION' "$W/glseed-neg.log" > "$W/glseed-neg-exc.txt" || true
+echo "gl-seed negatif (1 akun kosong): rc=$GLS_NEG_RC (diharapkan non-nol) pesan_akun_tidak_terurai=$GLS_NEG_MSG pesan_rollback=$GLS_NEG_RB exception=$(cat "$W/glseed-neg-exc.txt") (diharapkan 5) pyr_gl_setup_tidak_berubah=$([ "$GLS_BEFORE" = "$GLS_AFTER" ] && echo 1 || echo 0)" | tee "$OUT/glseed-neg.txt"
+[ -n "$GLS_NEG_RC" ] && [ "$GLS_NEG_RC" != 0 ] && [ "$GLS_NEG_MSG" = 1 ] && [ "$GLS_NEG_RB" = 1 ] && [ "$(cat "$W/glseed-neg-exc.txt")" = 5 ] && [ "$GLS_BEFORE" = "$GLS_AFTER" ] \
+  || { echo "uji negatif gl-seed GAGAL: exception selain 4 P74 harus ditolak dan tidak mengubah pyr_gl_setup"; tail -8 "$W/glseed-neg.log"; exit 1; }
 
 # ---- 7b. §2.4: hris-emp DILEWATI (butuh HRIS live); cek (d)(e) diambil dari runbook ----
 sed -n "/<<'SQL2'$/,/^SQL2$/p" "$RUNBOOK" | sed '1d;$d' | sed "s/<CID>/$CID/g" > "$W/costgroup.sql"
 grep -q 'contract_p34_t57' "$W/costgroup.sql" || { echo "blok SQL §2.4 tidak ditemukan di runbook"; exit 1; }
 psql_ro -P pager=off -f - < "$W/costgroup.sql" > "$OUT/costgroup.txt"
 # (e) harus 0 (GROUP BY: tanpa baris = 0); (d) informatif di gladi (tanpa hris-emp semua karyawan aktif belum bergrup)
-CONTRACT_P34_T57=$(sed -n '/contract_p34_t57/,$p' "$OUT/costgroup.txt" | awk -F'|' 'NF==2 && $2 ~ /^ *[0-9]+ *$/{s+=$2} END{print s+0}')
+e_count() { sed -n '/contract_p34_t57/,$p' "$1" | awk -F'|' 'NF==2 && $2 ~ /^ *[0-9]+ *$/{s+=$2} END{print s+0}'; }
+CONTRACT_P34_T57=$(e_count "$OUT/costgroup.txt")
 AKTIF_TANPA_CG=$(sed -n '/aktif_tanpa_cost_group/,/contract_p34_t57/p' "$OUT/costgroup.txt" | awk -F'|' 'NF==2 && $2 ~ /^ *[0-9]+ *$/{s+=$2} END{print s+0}')
 echo "== §2.4: hris-emp dilewati (gladi tanpa HRIS); (d) aktif_tanpa_cost_group=$AKTIF_TANPA_CG (informatif), (e) contract_p34_t57=$CONTRACT_P34_T57"
+
+# ---- 7c. (e) harus bermakna (T244a, D-137 (2)): semai CONTRACT pada karyawan ber-P34/T57 aktif, (e) harus 1, lalu kembalikan ----
+# Hanya di DB gladi (superuser); NIK hanya di variabel shell, tidak ditulis ke log/keluaran (hanya jumlah).
+# Attachment dicocokkan lewat pec_component_sysid -> pyr_component_legacy_map (pec_type/pec_id nullable sejak migrasi 000023 dan tidak diisi
+# AttachmentRepository.Upsert); yang sintetis sengaja tanpa pec_type/pec_id supaya celah itu ikut teruji.
+P34_T57_SYSID="SELECT m.pclm_sysid FROM payroll.pyr_component_legacy_map m WHERE m.pclm_company_id = e.pe_company_id
+    AND ((m.pclm_legacy_type = 'Potongan' AND m.pclm_legacy_id = 34) OR (m.pclm_legacy_type = 'Tunjangan' AND m.pclm_legacy_id = 57))"
+ATT_KEY="c.pec_company_id = e.pe_company_id AND c.pec_nik = e.pe_nik AND c.pec_division = e.pe_division AND c.pec_component_sysid IN ($P34_T57_SYSID)"
+SEED_NIK=""; SEED_DIV=""; SEED_ORIG=""; SEED_MODE=""; E_RES=""
+restore_seed() { # idempoten: hapus attachment sintetis (mode synth) dan kembalikan pe_cost_group semula
+  [ -n "$SEED_NIK" ] || return 0
+  if [ "$SEED_MODE" = synth ]; then
+    psql_su -q -v nik="$SEED_NIK" -v div="$SEED_DIV" >/dev/null <<SQL
+DELETE FROM payroll.pyr_employee_component WHERE pec_company_id = $CID AND pec_nik = :'nik' AND pec_division = :'div' AND updated_by = 'gladi-synth';
+SQL
+  fi
+  psql_su -q -v nik="$SEED_NIK" -v div="$SEED_DIV" -v orig="$SEED_ORIG" >/dev/null <<SQL
+UPDATE payroll.pyr_employee SET pe_cost_group = CASE WHEN :'orig' = '<NULL>' THEN NULL ELSE :'orig' END
+ WHERE pe_company_id = $CID AND pe_nik = :'nik' AND pe_division = :'div';
+SQL
+  SEED_NIK=""
+}
+e_seed() { # <mode: exist|synth>: set CONTRACT (+ attachment sintetis bila synth), jalankan (e) runbook, kembalikan; hasil (e) di $E_RES
+  local mode="$1" row
+  E_RES=""
+  # bukan command substitution untuk seluruh fungsi: query gagal = `set -e` menghentikan gladi (beda dari "tidak ada kandidat")
+  if [ "$mode" = exist ]; then
+    row=$(psql_su -At -F'|' <<SQL
+SELECT e.pe_nik, e.pe_division, coalesce(e.pe_cost_group, '<NULL>') FROM payroll.pyr_employee e
+ WHERE e.pe_company_id = $CID AND e.pe_sts_payroll = 2
+   AND EXISTS (SELECT 1 FROM payroll.pyr_employee_component c WHERE $ATT_KEY AND c.pec_frz_flag = 2)
+ ORDER BY e.pe_nik, e.pe_division LIMIT 1;
+SQL
+)
+  else # karyawan aktif tanpa baris P34/T57 sama sekali (aktif maupun beku: PK attachment = sysid)
+    row=$(psql_su -At -F'|' <<SQL
+SELECT e.pe_nik, e.pe_division, coalesce(e.pe_cost_group, '<NULL>') FROM payroll.pyr_employee e
+ WHERE e.pe_company_id = $CID AND e.pe_sts_payroll = 2 AND NOT EXISTS (SELECT 1 FROM payroll.pyr_employee_component c WHERE $ATT_KEY)
+ ORDER BY e.pe_nik DESC, e.pe_division LIMIT 1;
+SQL
+)
+  fi
+  if [ -z "$row" ]; then
+    echo "(e) sintetis mode $mode: SKIP, tidak ada karyawan aktif yang memenuhi syarat ($mode)"; E_RES="SKIP"; return 0
+  fi
+  IFS='|' read -r SEED_NIK SEED_DIV SEED_ORIG <<< "$row"; SEED_MODE="$mode"
+  if [ "$mode" = synth ]; then
+    psql_su -q -v nik="$SEED_NIK" -v div="$SEED_DIV" >/dev/null <<SQL
+INSERT INTO payroll.pyr_employee_component (pec_company_id, pec_nik, pec_division, pec_component_sysid, pec_name, pec_frz_flag, updated_by)
+SELECT $CID, :'nik', :'div', m.pclm_sysid, 'gladi-sintetis', 2, 'gladi-synth'
+  FROM payroll.pyr_component_legacy_map m WHERE m.pclm_company_id = $CID AND m.pclm_legacy_type = 'Potongan' AND m.pclm_legacy_id = 34
+ ORDER BY m.pclm_legacy_division LIMIT 1;
+SQL
+    # harus benar-benar masuk (tanpa peta sysid P34 INSERT menyisip 0 baris dan tes jadi kosong)
+    [ "$(psql_su -At -v nik="$SEED_NIK" -v div="$SEED_DIV" <<SQL
+SELECT count(*) FROM payroll.pyr_employee_component WHERE pec_company_id = $CID AND pec_nik = :'nik' AND pec_division = :'div'
+   AND updated_by = 'gladi-synth' AND pec_type IS NULL AND pec_id IS NULL;
+SQL
+)" = 1 ] || { echo "attachment sintetis tidak tersemai (peta sysid P34 tidak ada?)"; exit 1; }
+  fi
+  psql_su -q -v nik="$SEED_NIK" -v div="$SEED_DIV" >/dev/null <<SQL
+UPDATE payroll.pyr_employee SET pe_cost_group = 'CONTRACT' WHERE pe_company_id = $CID AND pe_nik = :'nik' AND pe_division = :'div';
+SQL
+  psql_ro -P pager=off -f - < "$W/costgroup.sql" > "$W/costgroup-$mode.txt"
+  E_RES=$(e_count "$W/costgroup-$mode.txt")
+  restore_seed
+}
+e_seed exist; E_EXIST="$E_RES"
+e_seed synth; E_SYNTH="$E_RES"
+psql_ro -P pager=off -f - < "$W/costgroup.sql" > "$W/costgroup-after.txt"
+E_AFTER=$(e_count "$W/costgroup-after.txt")
+N_CONTRACT_AFTER=$(psql_su -At -c "SELECT count(*) FROM payroll.pyr_employee WHERE pe_cost_group = 'CONTRACT'")
+N_SYNTH_AFTER=$(psql_su -At -c "SELECT count(*) FROM payroll.pyr_employee_component WHERE updated_by = 'gladi-synth'")
+echo "(e) sintetis: attachment_ada=$E_EXIST attachment_sintetis_sysid_saja=$E_SYNTH (diharapkan 1/1); sesudah dikembalikan: (e)=$E_AFTER contract=$N_CONTRACT_AFTER attachment_sintetis=$N_SYNTH_AFTER (diharapkan 0/0/0)" | tee "$OUT/e-sintetis.txt"
+[ "$E_SYNTH" = 1 ] && { [ "$E_EXIST" = 1 ] || [ "$E_EXIST" = SKIP ]; } && [ "$E_AFTER" = 0 ] && [ "$N_CONTRACT_AFTER" = 0 ] && [ "$N_SYNTH_AFTER" = 0 ] \
+  || { echo "(e) sintetis GAGAL (cek (e) §2.4 tidak mendeteksi CONTRACT ber-P34/T57 aktif, atau pemulihan tidak bersih)"; exit 1; }
 
 # ---- 8. cek pasca-load §3 (query diambil dari runbook) + DUMMY-D64 ----
 sed -n "/<<'SQL'$/,/^SQL$/p" "$RUNBOOK" | sed '1d;$d' | sed "s/<CID>/$CID/g" > "$W/postload.sql"
